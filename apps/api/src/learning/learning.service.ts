@@ -77,7 +77,7 @@ export class LearningService {
   }
 
   private courseCard(c: CourseRow) {
-    return { id: c.id, slug: c.slug, title: c.title, subtitle: c.subtitle, level: c.level, instructor: c.instructor, color: c.color, icon: c.icon, hasCertificate: c.hasCertificate };
+    return { id: c.id, slug: c.slug, title: c.title, subtitle: c.subtitle, kind: c.kind, level: c.level, instructor: c.instructor, color: c.color, icon: c.icon, hasCertificate: c.hasCertificate };
   }
 
   private async courseStats(ids: string[]) {

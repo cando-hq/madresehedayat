@@ -7,6 +7,11 @@ export const jDate = (v: string | Date) => jf(new Date(v), { day: 'numeric', mon
 export const jShort = (v: string | Date) => jf(new Date(v), { day: 'numeric', month: 'short' });
 
 export function minutes(sec: number) {
+  // زیر یک ساعت ثانیه هم گفته می‌شود (۱ دقیقه و ۳۰ ثانیه)؛ بالاتر به دقیقه گرد می‌شود
+  if (sec < 3600 && sec % 60) {
+    const mm = Math.floor(sec / 60), ss = Math.round(sec % 60);
+    return mm ? `${fa(mm)} دقیقه و ${fa(ss)} ثانیه` : `${fa(ss)} ثانیه`;
+  }
   const m = Math.max(1, Math.round(sec / 60));
   if (m < 60) return `${fa(m)} دقیقه`;
   const h = Math.floor(m / 60), r = m % 60;

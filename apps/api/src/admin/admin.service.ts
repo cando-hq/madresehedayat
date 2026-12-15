@@ -145,7 +145,7 @@ export class AdminService {
     const { bumpVersion, ...rest } = patch;
     const set: Partial<typeof courses.$inferInsert> = { ...rest };
     if (rest.status === 'PUBLISHED') {
-      const problems = await this.publishProblems(id);
+      const problems = await this.publishProblems(id, true);
       if (problems.length) throw new BadRequestException({ code: 'not_ready', message: problems[0], problems });
       if (c.status !== 'PUBLISHED') set.publishedAt = new Date();
     }
@@ -169,18 +169,33 @@ export class AdminService {
   }
 
   /** فهرست چیزهایی که پیش از انتشار باید درست شود */
-  async publishProblems(id: string) {
+  async publishProblems(id: string, fix = false) {
+    if (fix) await this.ensureFinalQuiz(id);
     const c = await this.getCourse(id);
     const p: string[] = [];
     if (!c.about?.trim()) p.push('توضیح دوره خالی است');
     const all = c.modules.flatMap((m) => m.lessons);
     if (!all.length) p.push('دوره هنوز درسی ندارد');
     for (const l of all) { const e = validateContent(l.type, l.content); if (e) p.push(`درس «${l.title}»: ${e}`); }
-    if (c.hasCertificate && !all.some((l) => l.type === 'QUIZ' && l.isFinalQuiz)) p.push('دورهٔ گواهی‌دار آزمون پایانی لازم دارد');
+    if (c.hasCertificate && !all.some((l) => l.type === 'QUIZ' && l.isFinalQuiz)) p.push(all.some((l) => l.type === 'QUIZ')
+      ? 'دورهٔ گواهی‌دار آزمون پایانی لازم دارد؛ آزمون آخر را باز کن و «آزمون پایانی دوره» را بزن'
+      : 'دورهٔ گواهی‌دار آزمون پایانی لازم دارد؛ یک «آزمون» به آخر دوره اضافه کن');
     // تسلط: هر مهارت دست‌کم به یک درس وصل باشد
     const skills = (c.skills ?? []) as { id: string; title: string }[];
     for (const sk of skills) if (!all.some((l) => (l.skillIds ?? []).includes(sk.id))) p.push(`مهارت «${sk.title}» به هیچ درسی وصل نیست`);
     return p;
+  }
+
+  /** دورهٔ گواهی‌دار که آزمون دارد ولی هیچ‌کدام «پایانی» نخورده: آخرین آزمون خودش آزمون پایانی می‌شود */
+  async ensureFinalQuiz(id: string) {
+    const c = await this.db.query.courses.findFirst({
+      where: eq(courses.id, id),
+      with: { modules: { orderBy: asc(modules.order), with: { lessons: { orderBy: asc(lessons.order), columns: { id: true, type: true, isFinalQuiz: true } } } } },
+    });
+    if (!c?.hasCertificate) return;
+    const quizzes = c.modules.flatMap((m) => m.lessons).filter((l) => l.type === 'QUIZ');
+    if (!quizzes.length || quizzes.some((l) => l.isFinalQuiz)) return;
+    await this.db.update(lessons).set({ isFinalQuiz: true }).where(eq(lessons.id, quizzes[quizzes.length - 1].id));
   }
 
   async deleteCourse(actor: string, id: string) {

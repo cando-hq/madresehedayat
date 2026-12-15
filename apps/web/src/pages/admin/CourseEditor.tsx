@@ -8,14 +8,14 @@ import { CoursePreview } from '../../components/CoursePreview';
 import { applyFormat, RichText } from '../../components/RichText';
 import { api, ApiError, uploadFile } from '../../lib/api';
 import { useTools } from '../Tools';
-import { fa, jDate, LESSON_LABEL, minutes, STATUS_LABEL } from '../../lib/fa';
+import { fa, jDate, LESSON_LABEL, minutes, STATUS_LABEL, toEn } from '../../lib/fa';
 import type { LessonType } from '../../lib/types';
 import type { AdminCourse } from './Courses';
 
 interface ALesson { problem?: string | null; id: string; title: string; type: LessonType; order: number; durationSec: number; required: boolean; isFinalQuiz: boolean; content: any; skillIds?: string[] }
 interface ASkill { id: string; title: string }
 interface FullCourse extends AdminCourse {
-  about: string | null; level: string | null; instructor: string | null; passScore: number; missionRule: 'ON_SUBMIT' | 'ON_APPROVAL';
+  kind?: 'COURSE' | 'LECTURE'; about: string | null; level: string | null; instructor: string | null; passScore: number; missionRule: 'ON_SUBMIT' | 'ON_APPROVAL';
   hasCertificate: boolean; outcomes: string[]; skills?: ASkill[];
   reviewStatus?: 'IN_REVIEW' | 'PUBLISHED' | 'RETURNED' | null; returnNote?: string | null; reviewNotes?: Record<string, string>;
   modules: { id: string; title: string; order: number; lessons: ALesson[] }[];
@@ -213,28 +213,43 @@ function TypeTile({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
 function Cover({ c, lessons, totalSec, save }: { c: FullCourse; lessons: number; totalSec: number; save: (b: Record<string, unknown>) => void }) {
   const [title, setTitle] = useState(c.title);
   const [sub, setSub] = useState(c.subtitle ?? '');
-  useEffect(() => { setTitle(c.title); setSub(c.subtitle ?? ''); }, [c.title, c.subtitle]);
+  const typing = useRef(false);
+  // تا وقتی کاربر در کادر می‌نویسد، دادهٔ تازهٔ سرور نوشته‌اش را پاک نکند
+  useEffect(() => { if (!typing.current) { setTitle(c.title); setSub(c.subtitle ?? ''); } }, [c.title, c.subtitle]);
+  // جملهٔ معرفی با خود نوشتن ذخیره می‌شود؛ در موبایل بستن صفحه‌کلید کادر را رها نمی‌کند و ذخیره با «رها کردن» گم می‌شد
+  const pending = useRef<string | null>(null);
+  const flushSub = () => { const v = pending.current; pending.current = null; if (v !== null && v !== (c.subtitle ?? '')) save({ subtitle: v }); };
+  useEffect(() => {
+    const v = sub.trim(); if (v === (c.subtitle ?? '')) { pending.current = null; return; }
+    pending.current = v; const t = window.setTimeout(flushSub, 1200); return () => window.clearTimeout(t);
+  }, [sub]);
+  const flushRef = useRef(flushSub); flushRef.current = flushSub;
+  useEffect(() => () => flushRef.current(), []);
   return (
     <section className="card flex flex-wrap items-stretch gap-5 p-5">
       <div className={`tint-${c.color} cover hidden h-36 w-28 shrink-0 sm:grid place-items-end justify-center rounded-t-full rounded-b-2xl pb-5`} aria-hidden="true"><CourseIcon name={c.icon} className="size-10" /></div>
       <div className="grid min-w-[220px] flex-1 content-center gap-2">
         <input className="-ms-2 rounded-xl border border-transparent bg-transparent px-2 text-[clamp(20px,2.4vw,26px)] font-extrabold text-ink hover:border-line focus:border-leaf-ink" aria-label="اسم دوره" value={title} maxLength={120}
-          onChange={(e) => setTitle(e.target.value)} onBlur={() => { const t = title.trim(); if (t.length >= 3 && t !== c.title) save({ title: t }); else setTitle(c.title); }} />
+          onFocus={() => { typing.current = true; }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          onChange={(e) => setTitle(e.target.value)} onBlur={() => { typing.current = false; const t = title.trim(); if (t.length >= 3 && t !== c.title) save({ title: t }); else setTitle(c.title); }} />
         <span className="text-sm text-muted">{fa(lessons)} درس{totalSec ? ` · ${minutes(totalSec)}` : ''}{c.instructor ? ` · ${c.instructor}` : ''}</span>
         <input className="input h-11 bg-bg text-sm" placeholder="در یک جمله: این دوره به کنشگر چه می‌دهد؟" aria-label="معرفی کوتاه دوره" value={sub} maxLength={200}
-          onChange={(e) => setSub(e.target.value)} onBlur={() => { if (sub.trim() !== (c.subtitle ?? '')) save({ subtitle: sub.trim() }); }} />
+          onFocus={() => { typing.current = true; }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          onChange={(e) => setSub(e.target.value)} onBlur={() => { typing.current = false; flushSub(); }} />
       </div>
     </section>
   );
 }
 
 function MetaForm({ c, save, saving }: { c: FullCourse; save: (b: Record<string, unknown>) => void; saving: boolean }) {
-  const [f, setF] = useState({ title: c.title, subtitle: c.subtitle ?? '', about: c.about ?? '', level: c.level ?? '', instructor: c.instructor ?? '', color: c.color, icon: c.icon,
+  const [f, setF] = useState({ title: c.title, subtitle: c.subtitle ?? '', kind: c.kind ?? 'COURSE', about: c.about ?? '', level: c.level ?? '', instructor: c.instructor ?? '', color: c.color, icon: c.icon,
     passScore: c.passScore, missionRule: c.missionRule, hasCertificate: c.hasCertificate, isRestricted: c.isRestricted, outcomes: c.outcomes.join('\n') });
+  const init = useRef({ ...f, outcomes: c.outcomes });
   const s = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   return (
     <section className="card grid gap-4 p-5">
       <h2 className="text-base font-extrabold">مشخصات دوره</h2>
+      <div className="field"><label htmlFor="kd">گونه</label><select id="kd" className="input" value={f.kind} onChange={(e) => s('kind', e.target.value)}><option value="COURSE">دوره</option><option value="LECTURE">درس‌گفتار (یک یا دو جلسه)</option></select></div>
       <div className="field"><label htmlFor="t">عنوان</label><input id="t" className="input" value={f.title} onChange={(e) => s('title', e.target.value)} /></div>
       <div className="field"><label htmlFor="st">زیرعنوان</label><input id="st" className="input" value={f.subtitle} onChange={(e) => s('subtitle', e.target.value)} placeholder="یک جمله دربارهٔ اینکه دوره چه می‌دهد" /></div>
       <div className="field"><label htmlFor="ab">توضیح</label><textarea id="ab" className="input" value={f.about} onChange={(e) => s('about', e.target.value)} /></div>
@@ -251,7 +266,12 @@ function MetaForm({ c, save, saving }: { c: FullCourse; save: (b: Record<string,
       </div>
       <label className="flex items-center gap-3"><input type="checkbox" className="size-5" checked={f.hasCertificate} onChange={(e) => s('hasCertificate', e.target.checked)} />گواهی دارد (آزمون پایانی لازم است)</label>
       <label className="flex items-center gap-3"><input type="checkbox" className="size-5" checked={f.isRestricted} onChange={(e) => s('isRestricted', e.target.checked)} />فقط برای مشترکان (با دسترسی ویژه)</label>
-      <div><button className="btn btn-primary" disabled={saving} onClick={() => save({ ...f, outcomes: f.outcomes.split('\n').map((x) => x.trim()).filter(Boolean) })}>ذخیرهٔ مشخصات</button></div>
+      <div><button className="btn btn-primary" disabled={saving} onClick={() => {
+        // فقط آنچه همین‌جا عوض شده فرستاده می‌شود، تا مقدار کهنهٔ فرم روی نوشتهٔ تازهٔ جای دیگر (مثل جملهٔ معرفی) ننشیند
+        const next: Record<string, unknown> = { ...f, outcomes: f.outcomes.split('\n').map((x) => x.trim()).filter(Boolean) };
+        const body = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((init.current as any)[k])));
+        if (Object.keys(body).length) { save(body); init.current = next as typeof init.current; }
+      }}>ذخیرهٔ مشخصات</button></div>
     </section>
   );
 }
@@ -417,6 +437,18 @@ function Outline({ c, notes, num, onOpen, openId, inval, order, addLesson, resol
   );
 }
 
+/** عدد کوچک برای موبایل: صفحه‌کلید عددی، رقم فارسی و لاتین هر دو پذیرفته می‌شود (type=number رقم فارسی را نمی‌گرفت) */
+function NumField({ id, label, value, max, set }: { id: string; label: string; value: number; max: number; set: (n: number) => void }) {
+  const clean = (v: string) => { const d = toEn(v).replace(/\D/g, '').slice(0, 3); return d === '' ? 0 : Math.min(max, Number(d)); };
+  return (
+    <label htmlFor={id} className="flex items-center gap-1.5 text-sm text-muted">
+      <input id={id} type="text" inputMode="numeric" pattern="[0-9۰-۹]*" autoComplete="off" className="input tnum text-center" style={{ width: 72 }} aria-label={label}
+        value={value ? fa(value) : ''} placeholder="۰" onChange={(e) => set(clean(e.target.value))} onFocus={(e) => e.target.select()} />
+      {label}
+    </label>
+  );
+}
+
 /* ───────── ویرایشگر درس (در پنل کناری) ───────── */
 
 const aparatHash = (v: string) => { const m = v.trim().match(/aparat\.com\/v\/([A-Za-z0-9]+)/) ?? v.trim().match(/videohash\/([A-Za-z0-9]+)/); return m ? m[1] : v.trim(); };
@@ -425,14 +457,15 @@ const rid = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 function LessonEditor({ l, skills, note, onResolve, onSaved, onDuplicate, onDelete }: { l: ALesson; skills: ASkill[]; note?: string; onResolve: () => void; onSaved: () => void; onDuplicate: () => void; onDelete: () => void }) {
   const toast = useToast();
   const [title, setTitle] = useState(l.title);
-  const [mins, setMins] = useState(Math.round(l.durationSec / 60));
+  const [mins, setMins] = useState(Math.floor(l.durationSec / 60));
+  const [secs, setSecs] = useState(l.durationSec % 60);
   const [required, setRequired] = useState(l.required);
   const [isFinal, setIsFinal] = useState(l.isFinalQuiz);
   const [content, setContent] = useState<any>(l.content ?? {});
   const [skillIds, setSkillIds] = useState<string[]>((l.skillIds ?? []).filter((x) => skills.some((k) => k.id === x)));
   const [problem, setProblem] = useState<string | null>(l.problem ?? null);
   const save = useMutation({
-    mutationFn: () => api<{ problem: string | null }>(`/admin/lessons/${l.id}`, { method: 'PATCH', body: { title, durationSec: mins * 60, required, isFinalQuiz: isFinal, content, ...(skills.length ? { skillIds } : {}) } }),
+    mutationFn: () => api<{ problem: string | null }>(`/admin/lessons/${l.id}`, { method: 'PATCH', body: { title, durationSec: Math.min(36000, mins * 60 + secs), required, isFinalQuiz: isFinal, content, ...(skills.length ? { skillIds } : {}) } }),
     onSuccess: (r) => { if (r.problem) { setProblem(r.problem); toast('ذخیره شد، ولی هنوز کامل نیست', 'err'); } else { toast('درس ذخیره شد'); onSaved(); } },
     onError: (e) => toast((e as Error).message, 'err'),
   });
@@ -440,9 +473,14 @@ function LessonEditor({ l, skills, note, onResolve, onSaved, onDuplicate, onDele
     <div className="grid gap-5">
       {note && <div className="flex flex-wrap items-center gap-3 rounded-xl bg-deep-soft px-4 py-3 text-sm text-deep"><span className="min-w-0 flex-1"><b>یادداشت ستاد: </b>{note}</span>
         <button className="btn btn-sm h-8 rounded-full border border-deep bg-transparent text-deep" onClick={onResolve}><Check className="size-4" />درستش کردم</button></div>}
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="field"><label htmlFor="lt">عنوان</label><input id="lt" className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-        <div className="field"><label htmlFor="lm">مدت (دقیقه)</label><input id="lm" type="number" min={0} className="input tnum" value={mins} onChange={(e) => setMins(Number(e.target.value))} /></div>
+        <fieldset className="field"><legend className="mb-1.5 text-sm font-bold text-ink">مدت</legend>
+          <div className="flex items-center gap-2">
+            <NumField id="lm" label="دقیقه" value={mins} max={600} set={setMins} />
+            <NumField id="ls" label="ثانیه" value={secs} max={59} set={setSecs} />
+          </div>
+        </fieldset>
       </div>
       <ContentEditor type={l.type} c={content} set={setContent} />
       {['TEXT', 'VIDEO', 'AUDIO'].includes(l.type) && <ChecksBuilder c={content} set={setContent} />}

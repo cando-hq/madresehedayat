@@ -20,6 +20,7 @@ class SkillDto { @IsString() @Matches(/^[a-z0-9]{4,24}$/) id: string; @IsString(
 class UpdateCourseDto {
   @IsOptional() @IsString() @Length(3, 120) title?: string;
   @IsOptional() @IsString() @MaxLength(200) subtitle?: string;
+  @IsOptional() @IsIn(['COURSE', 'LECTURE']) kind?: 'COURSE' | 'LECTURE';
   @IsOptional() @IsString() @MaxLength(4000) about?: string;
   @IsOptional() @IsString() @MaxLength(40) level?: string;
   @IsOptional() @IsString() @MaxLength(80) instructor?: string;

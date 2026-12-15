@@ -53,7 +53,7 @@ class MosqueDto { @IsString() @Length(3, 80) name: string; @IsOptional() @IsStri
 class ReviewDto { @IsIn(['publish', 'return']) action: 'publish' | 'return'; @IsOptional() @IsString() @Length(0, 500) note?: string; @IsOptional() @IsObject() notes?: Record<string, string> }
 class InviteDto { @IsString() mobile: string; @IsString() pathId: string }
 class InviteMobileDto { @IsString() mobile: string }
-class CourseDto { @IsString() @Length(2, 80) title: string; @IsOptional() @IsIn(['all', 'approve', 'none']) libraryShare?: string }
+class CourseDto { @IsString() @Length(2, 80) title: string; @IsOptional() @IsIn(['all', 'approve', 'none']) libraryShare?: string; @IsOptional() @IsIn(['COURSE', 'LECTURE']) kind?: string }
 class CoursePatchDto { @IsOptional() @IsIn(['all', 'approve', 'none']) libraryShare?: string }
 class AssessDto { @IsString() pathId: string; @IsString() stepId: string; @IsOptional() @IsString() @Length(0, 400) note?: string }
 
@@ -64,7 +64,7 @@ export class Paths2Service {
   constructor(@InjectDb() private readonly db: Db, private readonly notify: Notifier, private readonly admin: AdminService) {}
   /** پیش از فرستادن برای بازبینی همان بررسی‌های انتشار؛ دورهٔ ناقص به ستاد نمی‌رسد */
   private async readyOrThrow(courseId: string) {
-    const p = await this.admin.publishProblems(courseId);
+    const p = await this.admin.publishProblems(courseId, true);
     const c = await this.db.query.courses.findFirst({ where: eq(courses.id, courseId) });
     const open = Object.keys((c?.reviewNotes as Record<string, string>) ?? {});
     if (open.length) {
@@ -336,7 +336,7 @@ export class Paths2Service {
     const otherCourseIds = new Map<string, string[]>(); for (const o of others) otherCourseIds.set(o.title, await this.pathCourseIds(o));
     const insPend = new Map((cs.length ? await this.db.select({ t: pendingInvites.targetId, m: pendingInvites.mobileEnc }).from(pendingInvites).where(and(eq(pendingInvites.kind, 'COURSE_INSTRUCTOR'), inArray(pendingInvites.targetId, cs.map((c) => c.id)))) : []).map((r) => [r.t, dec(r.m)]));
     const cl = [] as any[];
-    for (const c of cs) { const st = c.reviewStatus ?? (c.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); cl.push({ id: c.id, slug: c.slug, title: c.title, status: st, statusFa: STATUS_FA[st], lessonCount: (await this.courseLessons(c.id)).length, learners: await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(eq(enrollments.courseId, c.id)).then((r) => r[0]?.n ?? 0), libraryShare: c.libraryShare, version: c.version, instructor: c.instructorId ? await this.name(c.instructorId) : null, instructorPending: insPend.get(c.id) ?? null, usedIn: [...otherCourseIds.entries()].filter(([, ids]) => ids.includes(c.id)).map(([t]) => t) }); }
+    for (const c of cs) { const st = c.reviewStatus ?? (c.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); cl.push({ id: c.id, slug: c.slug, title: c.title, kind: c.kind, status: st, statusFa: STATUS_FA[st], lessonCount: (await this.courseLessons(c.id)).length, learners: await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(eq(enrollments.courseId, c.id)).then((r) => r[0]?.n ?? 0), libraryShare: c.libraryShare, version: c.version, instructor: c.instructorId ? await this.name(c.instructorId) : null, instructorPending: insPend.get(c.id) ?? null, usedIn: [...otherCourseIds.entries()].filter(([, ids]) => ids.includes(c.id)).map(([t]) => t) }); }
     const ev = await this.db.select().from(events).where(and(eq(events.publisherId, pub.id), eq(events.isLive, true))).orderBy(desc(events.startsAt));
     const lives = [] as any[];
     for (const e of ev) { const st = e.reviewStatus ?? (e.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); lives.push({ id: e.id, title: e.title, startsAt: e.startsAt, status: st, statusFa: STATUS_FA[st], registered: await this.db.select({ n: sql<number>`count(*)::int` }).from(registrations).where(eq(registrations.eventId, e.id)).then((r) => r[0]?.n ?? 0) }); }
@@ -367,7 +367,7 @@ export class Paths2Service {
     const base = { title: d.title.trim(), size: d.size, description: d.description?.trim() || null, audience: d.audience?.length ? d.audience : ['IMAM', 'SHARIK', 'BAZU', 'HASTEH'], color: d.color || pub.color, hasRahyar: d.hasRahyar !== false, steps };
     let p = d.id ? await this.db.query.paths2.findFirst({ where: and(eq(paths2.id, d.id), eq(paths2.publisherId, pub.id)) }) : undefined;
     if (p) { if (p.status === 'IN_REVIEW') throw new BadRequestException(err('in_review', 'در بازبینی ستاد؛ تا پاسخ، ویرایش بسته است')); await this.db.update(paths2).set({ ...base, status: p.status === 'RETURNED' ? 'DRAFT' : p.status }).where(eq(paths2.id, p.id)); p = (await this.db.query.paths2.findFirst({ where: eq(paths2.id, p.id) }))!; }
-    else { [p] = await this.db.insert(paths2).values({ ...base, slug: 'path-' + createId().slice(0, 6), publisherId: pub.id, status: 'DRAFT' }).returning(); }
+    else { [p] = await this.db.insert(paths2).values({ ...base, slug: 'path-' + createId().slice(-6), publisherId: pub.id, status: 'DRAFT' }).returning(); }
     return { id: p.id, slug: p.slug, status: p.status };
   }
   async submitPath(u: AuthUser, id: string) {
@@ -384,7 +384,7 @@ export class Paths2Service {
   async withdrawPath(u: AuthUser, id: string) { const pub = await this.needPub(u); const p = await this.path(id); if (p.publisherId !== pub.id) throw new ForbiddenException(err('forbidden', '')); if (p.status === 'IN_REVIEW') await this.db.update(paths2).set({ status: 'DRAFT' }).where(eq(paths2.id, p.id)); return { ok: true }; }
   async createCourse(u: AuthUser, d: CourseDto) {
     const pub = await this.needPub(u);
-    const [c] = await this.db.insert(courses).values({ slug: 'course-' + createId().slice(0, 6), title: d.title.trim(), instructor: pub.name, status: 'DRAFT', missionRule: 'ON_APPROVAL', hasCertificate: false, publisherId: pub.id, libraryShare: d.libraryShare ?? 'all' }).returning();
+    const [c] = await this.db.insert(courses).values({ slug: 'course-' + createId().slice(-6), title: d.title.trim(), kind: d.kind ?? 'COURSE', instructor: pub.name, status: 'DRAFT', missionRule: 'ON_APPROVAL', hasCertificate: false, publisherId: pub.id, libraryShare: d.libraryShare ?? 'all' }).returning();
     await this.db.insert(modules).values({ courseId: c.id, title: 'درس‌ها', order: 0 });
     return c;
   }
@@ -491,7 +491,7 @@ export class Paths2Service {
     await this.needOstad(u);
     const pub = (await this.pubOf(u.id)) ?? (await this.db.query.courses.findFirst({ where: eq(courses.instructorId, u.id), columns: { publisherId: true } }))?.publisherId ?? 'pub-hedayat';
     const pid = typeof pub === 'string' ? pub : pub.id;
-    const [c] = await this.db.insert(courses).values({ slug: 'course-' + createId().slice(0, 6), title: d.title.trim(), instructor: await this.name(u.id), instructorId: u.id, status: 'DRAFT', missionRule: 'ON_APPROVAL', hasCertificate: false, publisherId: pid, libraryShare: d.libraryShare ?? 'all' }).returning();
+    const [c] = await this.db.insert(courses).values({ slug: 'course-' + createId().slice(-6), title: d.title.trim(), instructor: await this.name(u.id), instructorId: u.id, status: 'DRAFT', missionRule: 'ON_APPROVAL', hasCertificate: false, publisherId: pid, libraryShare: d.libraryShare ?? 'all' }).returning();
     await this.db.insert(modules).values({ courseId: c.id, title: 'درس‌ها', order: 0 });
     return c;
   }

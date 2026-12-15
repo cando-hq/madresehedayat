@@ -155,6 +155,8 @@ export const courses = pgTable('courses', {
   slug: text('slug').notNull().unique(),
   title: text('title').notNull(),
   subtitle: text('subtitle'),
+  /** COURSE | LECTURE (درس‌گفتار: یک یا دو جلسه)؛ فقط برچسب نمایش */
+  kind: text('kind').notNull().default('COURSE'),
   about: text('about'),
   level: text('level'),
   instructor: text('instructor'),

@@ -29,7 +29,7 @@ export interface Notice { id: string; kind: string; title: string; body: string 
 export interface MyState { enrolledAt: string; completedAt: string | null; archived: boolean; percent: number; lastLessonId: string | null }
 
 export interface CourseCard {
-  id: string; slug: string; title: string; subtitle: string | null; level: string | null; instructor: string | null;
+  id: string; slug: string; title: string; subtitle: string | null; kind?: 'COURSE' | 'LECTURE'; level: string | null; instructor: string | null;
   color: string; icon: string; hasCertificate: boolean; lessonCount?: number; durationSec?: number; me: MyState | null;
 }
 

@@ -71,7 +71,7 @@ export default function Course() {
       <nav className="text-sm text-muted"><Link to="/learn" className="text-leaf-ink">یادگیری</Link> / {c.title}</nav>
       <section className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-5">
-          {c.level && <span className="text-sm font-bold text-leaf-ink">{c.level}</span>}
+          {(c.kind === 'LECTURE' || c.level) && <span className="text-sm font-bold text-leaf-ink">{[c.kind === 'LECTURE' ? 'درس‌گفتار' : '', c.level ?? ''].filter(Boolean).join(' · ')}</span>}
           <h1 className="text-[clamp(26px,3.6vw,40px)] font-extrabold">{c.title}</h1>
           {c.rating.avg != null && <span className="flex items-center gap-2 text-sm text-muted"><Stars value={c.rating.avg} size="size-4" /><b className="text-ink">{fa(String(c.rating.avg).replace('.', '٫'))}</b> از {fa(c.rating.count)} امتیاز</span>}
           {c.about && <p className="prose-fa">{c.about}</p>}

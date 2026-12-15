@@ -85,6 +85,21 @@ learner_s = login(LEARN['mobile'])
 r = learner_s.get(f'{B}/courses/{full["slug"]}') if full.get('slug') else None
 if r is not None and r.ok: ok('MASTERCODE' not in r.text, 'صفحهٔ دوره کد اصلی ندارد')
 
+print('۷. امضای Ed25519 (بی کلید مشترک)')
+import subprocess, time
+PEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partner_test_ed25519.pem')
+def signed(path, body, name='qabas-signed', ts=None, tamper=False):
+    ts = str(ts or int(time.time() * 1000)); raw = json.dumps(body, ensure_ascii=False, separators=(',', ':'))
+    msg = ts + '\n' + path + '\n' + raw
+    sig = subprocess.run(['node', '-e', "const c=require('crypto'),f=require('fs');process.stdout.write(c.sign(null,Buffer.from(process.argv[2]),f.readFileSync(process.argv[1])).toString('base64'))", PEM, msg], capture_output=True, text=True, check=True).stdout
+    if tamper: raw = raw.replace('09', '08', 1)
+    return requests.post(f'{B}/partner/{path}', data=raw.encode(), headers={'content-type': 'application/json', 'x-partner': name, 'x-partner-ts': ts, 'x-partner-sig': sig})
+r = signed('ping', {}); ok(r.status_code == 200 and r.json().get('partner') == 'qabas-signed', 'ping با امضا', r.text[:200])
+r = signed('me', {'user': LEARN}); ok(r.status_code == 200 and r.json().get('userId'), 'درخواست کاربر با امضا', r.text[:200])
+r = signed('me', {'user': LEARN}, tamper=True); ok(r.status_code == 401, 'بدنهٔ دست‌خورده پذیرفته نیست', r.status_code)
+r = signed('ping', {}, ts=int(time.time() * 1000) - 10 * 60_000); ok(r.status_code == 401, 'امضای کهنه پذیرفته نیست', r.status_code)
+r = signed('ping', {}, name='qabas'); ok(r.status_code == 401, 'شریک بی کلید عمومی پذیرفته نیست', r.status_code)
+
 for lid in lives: psql(f"delete from events where id='{lid}'")
 psql(f"delete from courses where id='{cid}'"); psql(f"delete from publisher_admins where publisher_id='{p['id']}'"); psql(f"delete from publishers where id='{p['id']}'")
 wipe_users("last_name='شریکی'")

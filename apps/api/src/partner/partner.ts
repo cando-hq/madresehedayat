@@ -7,11 +7,11 @@
  * - دوره، کلاس زنده، حضور، ضبط و دفترچه همه در مدرسه می‌ماند؛ شریک فقط نشان می‌دهد.
  * - جلسه‌های دفترچه با پایان کلاس زندهٔ همان شماره در دوره باز می‌شوند. استاد و تیم برگزارکننده همه را از اول می‌بینند.
  */
-import { BadRequestException, Body, Controller, ForbiddenException, Headers, HttpCode, Injectable, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Req, Injectable, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsIn, IsObject, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { timingSafeEqual } from 'node:crypto';
+import { createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 import { AuthService } from '../auth/auth.service';
 import { userIdByMobile } from '../auth/mobiles';
 import { AuthUser, Public } from '../common/auth.decorators';
@@ -52,8 +52,23 @@ export class PartnerService {
     private readonly lives: LivesService, private readonly live: LiveService) {}
 
   /** کلید شریک را می‌سنجد و نامش را برمی‌گرداند */
-  partnerOf(key: string | undefined): string {
-    const k = Buffer.from(key ?? '');
+  /** کلید مشترک (x-partner-key) یا امضای Ed25519 (x-partner، x-partner-ts، x-partner-sig) روی «زمان، مسیر بعد از /partner/، بدنه» */
+  partnerOf(req: { headers: Record<string, any>; originalUrl?: string; url?: string; body?: unknown }): string {
+    const sig = req.headers['x-partner-sig'];
+    if (sig) {
+      const name = String(req.headers['x-partner'] ?? ''), ts = String(req.headers['x-partner-ts'] ?? '');
+      const url = String(req.originalUrl ?? req.url ?? ''), at = url.indexOf('/partner/');
+      const pk = config.partnerPubKeys.find((p) => p.name === name);
+      if (pk && /^\d{10,14}$/.test(ts) && Math.abs(Date.now() - Number(ts)) < 5 * 60_000 && at >= 0) {
+        const msg = Buffer.from(`${ts}\n${url.slice(at + 9).split('?')[0]}\n${JSON.stringify(req.body ?? {})}`);
+        try {
+          const key = createPublicKey({ key: Buffer.from(pk.spki, 'base64'), format: 'der', type: 'spki' });
+          if (verify(null, msg, key, Buffer.from(String(sig), 'base64'))) return name;
+        } catch { /* کلید یا امضای خراب */ }
+      }
+      throw new UnauthorizedException(err('partner_key', 'امضای سامانهٔ شریک درست نیست'));
+    }
+    const k = Buffer.from(String(req.headers['x-partner-key'] ?? ''));
     for (const p of config.partnerKeys) {
       const want = Buffer.from(p.key);
       if (k.length === want.length && timingSafeEqual(k, want)) return p.name;
@@ -191,22 +206,26 @@ export class PartnerService {
 @Controller('partner')
 export class PartnerController {
   constructor(private readonly s: PartnerService) {}
-  private async who(key: string | undefined, d: AsUserDto) { return this.s.ensureUser(this.s.partnerOf(key), d.user); }
+  private async who(q: any, d: AsUserDto) { return this.s.ensureUser(this.s.partnerOf(q), d.user); }
+
+  /** بررسی اتصال شریک، بی کاربر */
+  @Public() @Post('ping') @HttpCode(200)
+  ping(@Req() q: any) { return { ok: true, partner: this.s.partnerOf(q) }; }
 
   @Public() @Post('me') @HttpCode(200)
-  async me(@Headers('x-partner-key') k: string, @Body() d: AsUserDto) { const u = await this.who(k, d); return { userId: u.id, roles: u.roles }; }
+  async me(@Req() k: any, @Body() d: AsUserDto) { const u = await this.who(k, d); return { userId: u.id, roles: u.roles }; }
   @Public() @Post('courses') @HttpCode(200)
-  async courses(@Headers('x-partner-key') k: string, @Body() d: AsUserDto) { return this.s.myCourses(await this.who(k, d)); }
+  async courses(@Req() k: any, @Body() d: AsUserDto) { return this.s.myCourses(await this.who(k, d)); }
   @Public() @Post('courses/:key/enroll') @HttpCode(200)
-  async enroll(@Headers('x-partner-key') k: string, @Param('key') key: string, @Body() d: AsUserDto) { return this.s.enroll(await this.who(k, d), key); }
+  async enroll(@Req() k: any, @Param('key') key: string, @Body() d: AsUserDto) { return this.s.enroll(await this.who(k, d), key); }
   @Public() @Post('lives/:id/join') @HttpCode(200)
-  async join(@Headers('x-partner-key') k: string, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.join(await this.who(k, d), id); }
+  async join(@Req() k: any, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.join(await this.who(k, d), id); }
   @Public() @Post('lives/:id/recordings') @HttpCode(200)
-  async recs(@Headers('x-partner-key') k: string, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.recordings(await this.who(k, d), id); }
+  async recs(@Req() k: any, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.recordings(await this.who(k, d), id); }
   @Public() @Post('lives/:id/recordings/:rid') @HttpCode(200)
-  async rec(@Headers('x-partner-key') k: string, @Param('id') id: string, @Param('rid') rid: string, @Body() d: AsUserDto) { return this.s.openRecording(await this.who(k, d), id, rid); }
+  async rec(@Req() k: any, @Param('id') id: string, @Param('rid') rid: string, @Body() d: AsUserDto) { return this.s.openRecording(await this.who(k, d), id, rid); }
   @Public() @Post('workbooks/:id') @HttpCode(200)
-  async wb(@Headers('x-partner-key') k: string, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.workbook(await this.who(k, d), id); }
+  async wb(@Req() k: any, @Param('id') id: string, @Body() d: AsUserDto) { return this.s.workbook(await this.who(k, d), id); }
   @Public() @Post('workbooks/:id/state') @HttpCode(200)
-  async wbSave(@Headers('x-partner-key') k: string, @Param('id') id: string, @Body() d: StateDto) { return this.s.saveWorkbook(await this.who(k, d), id, d.state); }
+  async wbSave(@Req() k: any, @Param('id') id: string, @Body() d: StateDto) { return this.s.saveWorkbook(await this.who(k, d), id, d.state); }
 }

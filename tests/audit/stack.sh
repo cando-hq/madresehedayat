@@ -10,7 +10,7 @@ if [ "$1" = fresh ]; then
 fi
 cd $R/tests; for f in fakebbb fakesafir fakebale; do pgrep -f $f.py >/dev/null || [ ! -f $f.py ] || nohup python3 $f.py >/tmp/$f.log 2>&1 & done
 cd $R/apps/api; fuser -k 3100/tcp 3101/tcp >/dev/null 2>&1; sleep 1
-nohup env PORT=3100 PARTNER_KEYS=qabas:test-partner-key-0123456789abcdef SMS_PROVIDER=console STAFF_MFA=on EITAA_APP_TOKEN=test:eitaa-token BBB_URL=http://127.0.0.1:9300/bigbluebutton/api BBB_SECRET=testsecret BALE_SAFIR_URL=http://127.0.0.1:9310/api/v3 BALE_SAFIR_API_KEY=test-safir-key BALE_SAFIR_BOT_ID=12345 node dist/main.js >/tmp/api.log 2>&1 &
+nohup env PORT=3100 PARTNER_KEYS=qabas:test-partner-key-0123456789abcdef PARTNER_PUBKEYS=qabas-signed:MCowBQYDK2VwAyEADJdpptbBWqYqWOw5dBLp6ed9ZG2HPNvnReXpmjIJiSk= SMS_PROVIDER=console STAFF_MFA=on EITAA_APP_TOKEN=test:eitaa-token BBB_URL=http://127.0.0.1:9300/bigbluebutton/api BBB_SECRET=testsecret BALE_SAFIR_URL=http://127.0.0.1:9310/api/v3 BALE_SAFIR_API_KEY=test-safir-key BALE_SAFIR_BOT_ID=12345 node dist/main.js >/tmp/api.log 2>&1 &
 nohup env NODE_ENV=production SMS_PROVIDER=console JWT_SECRET=$(openssl rand -hex 32) OTP_SECRET=$(openssl rand -hex 32) PUBLIC_URL=http://localhost PORT=3101 BALE_BOT_API=http://127.0.0.1:9320 BALE_BOT_TOKEN=test:bale-token BALE_BOT_USERNAME=madrese_bot node dist/main.js >/tmp/api2.log 2>&1 &
 cd $R/apps/web; fuser -k 5180/tcp >/dev/null 2>&1; nohup env API_URL=http://localhost:3100 npx vite --port 5180 >/tmp/vite.log 2>&1 &
 sleep 8; curl -s localhost:3100/api/health; echo

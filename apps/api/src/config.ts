@@ -6,6 +6,10 @@ const env = (k: string, d?: string) => {
   return v;
 };
 
+// همراه قبس (qabas.cando.click/api/dore/pubkey)؛ عمومی است و در گیت می‌ماند
+const PARTNER_PUBKEYS_BUILTIN: { name: string; spki: string }[] = process.env.PARTNER_NO_BUILTIN === '1' ? [] : [
+];
+
 export const config = {
   port: Number(env('PORT', '3000')),
   nodeEnv: env('NODE_ENV', 'development'),
@@ -51,5 +55,14 @@ export const config = {
    */
   partnerKeys: (process.env.PARTNER_KEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
     .map((s) => ({ name: s.slice(0, s.indexOf(':')), key: s.slice(s.indexOf(':') + 1) })).filter((p) => p.name && p.key.length >= 24),
+  /**
+   * شریک با امضا (۱.۱۳.۱): کلید عمومی Ed25519 هر شریک (SPKI، base64). کلید خصوصی فقط روی سرور شریک است،
+   * پس این‌جا چیز محرمانه‌ای نیست. PARTNER_PUBKEYS=نام:کلید (چند تا با ویرگول) این فهرست را کامل می‌کند.
+   */
+  partnerPubKeys: [
+    ...PARTNER_PUBKEYS_BUILTIN,
+    ...(process.env.PARTNER_PUBKEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      .map((s) => ({ name: s.slice(0, s.indexOf(':')), spki: s.slice(s.indexOf(':') + 1) })),
+  ].filter((p) => p.name && p.spki.length > 40),
   get isDev() { return this.nodeEnv !== 'production'; },
 };

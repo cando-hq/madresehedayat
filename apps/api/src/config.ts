@@ -8,6 +8,7 @@ const env = (k: string, d?: string) => {
 
 // همراه قبس (qabas.cando.click/api/dore/pubkey)؛ عمومی است و در گیت می‌ماند
 const PARTNER_PUBKEYS_BUILTIN: { name: string; spki: string }[] = process.env.PARTNER_NO_BUILTIN === '1' ? [] : [
+  { name: 'qabas', spki: 'MCowBQYDK2VwAyEApK3MtVgUwIDjp86e6cmGvYZc94E78Pei+VRXA3qwg34=' },
 ];
 
 export const config = {

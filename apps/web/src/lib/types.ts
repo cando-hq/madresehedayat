@@ -1,5 +1,5 @@
 export type Role = 'HQ_ADMIN' | 'HQ_OPERATOR' | 'INSTRUCTOR' | 'RAHYAR' | 'IMAM' | 'ORG_ADMIN';
-export type LessonType = 'VIDEO' | 'AUDIO' | 'TEXT' | 'QUIZ' | 'PRACTICE' | 'WORKSHEET' | 'MISSION' | 'TOOL' | 'LIVE';
+export type LessonType = 'VIDEO' | 'AUDIO' | 'TEXT' | 'QUIZ' | 'PRACTICE' | 'WORKSHEET' | 'MISSION' | 'TOOL' | 'LIVE' | 'WORKBOOK';
 
 export interface Me {
   id: string; mobile: string; /** شمارهٔ دوم حساب: با هر دو شماره به همین حساب وارد می‌شوی */ mobile2?: string | null; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE' | null;

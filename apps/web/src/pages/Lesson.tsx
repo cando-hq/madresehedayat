@@ -189,6 +189,9 @@ function LessonBody({ l, onChange }: { l: LessonDetail; onChange: (c?: Completio
     case 'MISSION': return <Mission l={l} onChange={onChange} />;
     case 'TOOL': return <ToolLesson lessonId={l.id} />;
     case 'LIVE': return <LiveLesson l={l} />;
+    case 'WORKBOOK': return (
+      <div className="flex items-start gap-3 rounded-2xl bg-sunken p-5"><BookOpen className="size-5 shrink-0 text-muted" /><p>این دفترچهٔ تمرین در «همراه قبس» باز می‌شود؛ از بخش «دوره‌های من» همان‌جا واردش شو. جواب‌هایت همان‌جا برای خودت نگه داشته می‌شود.</p></div>
+    );
     default: return (
       <div className="flex items-start gap-3 rounded-2xl bg-sunken p-5"><Wrench className="size-5 shrink-0 text-muted" /><p>این نوع درس ({LESSON_LABEL[l.type]}) در مرحلهٔ بعد ساخته می‌شود.</p></div>
     );

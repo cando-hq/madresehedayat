@@ -44,6 +44,8 @@ export const users = pgTable('users', {
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
   onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
+  /** حسابی که سامانهٔ شریک (مثلاً همراه قبس) برایش ساخته؛ پیام‌ها را همان سامانه می‌دهد */
+  partner: text('partner'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -201,7 +203,7 @@ export const modules = pgTable('modules', {
   order: integer('order').notNull(),
 });
 
-export const lessonType = pgEnum('lesson_type', ['VIDEO', 'AUDIO', 'TEXT', 'QUIZ', 'PRACTICE', 'WORKSHEET', 'MISSION', 'TOOL', 'LIVE']);
+export const lessonType = pgEnum('lesson_type', ['VIDEO', 'AUDIO', 'TEXT', 'QUIZ', 'PRACTICE', 'WORKSHEET', 'MISSION', 'TOOL', 'LIVE', 'WORKBOOK']);
 
 export const lessons = pgTable('lessons', {
   id: id(),

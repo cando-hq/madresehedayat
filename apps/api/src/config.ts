@@ -45,5 +45,11 @@ export const config = {
   baleSafirKey: process.env.BALE_SAFIR_API_KEY ?? '',
   baleSafirBotId: process.env.BALE_SAFIR_BOT_ID ?? '',
   baleSafirUrl: env('BALE_SAFIR_URL', 'https://safir.bale.ai/api/v3'),
+  /**
+   * سامانه‌های شریک (۱.۱۳): «نام:کلید» با ویرگول جدا، مثلاً qabas:<کلید بلند تصادفی>.
+   * شریک با سرآیند x-partner-key از راه /api/partner به جای کاربرانش کار می‌کند. خالی = خاموش.
+   */
+  partnerKeys: (process.env.PARTNER_KEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    .map((s) => ({ name: s.slice(0, s.indexOf(':')), key: s.slice(s.indexOf(':') + 1) })).filter((p) => p.name && p.key.length >= 24),
   get isDev() { return this.nodeEnv !== 'production'; },
 };

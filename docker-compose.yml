@@ -78,6 +78,7 @@ services:
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       BBB_URL: ${BBB_URL:-}
       BBB_SECRET: ${BBB_SECRET:-}
+      PARTNER_KEYS: ${PARTNER_KEYS:-}
       BBB_CHECKSUM: ${BBB_CHECKSUM:-sha1}
     # فقط روی خود سرور (127.0.0.1)؛ برای nginx خود سرور. از بیرون دیده نمی‌شود
     ports:

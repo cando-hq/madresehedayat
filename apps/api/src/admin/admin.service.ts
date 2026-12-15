@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, or, sql } from '
 import { normalizeMobile } from '../common/mobile';
 import { Db, InjectDb } from '../db/db.module';
 import { toolById } from '../tools/tools';
+import { workbookProblem } from '../learning/lesson-content';
 import { dec, enc, mobileKey } from '../common/crypto';
 import {
   accessGrants, auditLogs, certificates, counties, courseDependencies, courses, enrollments, lessonProgress, lessons,
@@ -62,6 +63,7 @@ export function validateContent(type: LessonTypeName, c: any): string | null {
     }
     case 'TOOL': return c.toolId && toolById(c.toolId) ? null : 'ابزار درس را انتخاب کن';
     case 'LIVE': return c.eventId ? null : 'برنامهٔ آنلاین این جلسه را انتخاب کن';
+    case 'WORKBOOK': return workbookProblem(c);
     default: return null;
   }
 }
@@ -251,7 +253,7 @@ export class AdminService {
     const [{ n }] = await this.db.select({ n: count() }).from(lessons).where(eq(lessons.moduleId, moduleId));
     const starter: Record<string, unknown> = {
       VIDEO: { provider: 'aparat', aparatHash: '' }, AUDIO: {}, TEXT: { body: '' },
-      QUIZ: { questions: [] }, WORKSHEET: { prompt: '', fields: [] }, MISSION: { goal: '', steps: [] }, PRACTICE: { intro: '', steps: [] }, TOOL: {}, LIVE: {},
+      QUIZ: { questions: [] }, WORKSHEET: { prompt: '', fields: [] }, MISSION: { goal: '', steps: [] }, PRACTICE: { intro: '', steps: [] }, TOOL: {}, LIVE: {}, WORKBOOK: { template: 'ahsan-v1', data: null },
     };
     const [l] = await this.db.insert(lessons).values({ moduleId, title: data.title, type: data.type, order: n, content: starter[data.type] ?? {} }).returning();
     return l;

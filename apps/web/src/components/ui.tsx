@@ -1,7 +1,6 @@
 import {
   Award, BookOpen, Check, CircleAlert, ClipboardList, Flag, GraduationCap, Headphones, Landmark, ListChecks, LoaderCircle,
-  CalendarCheck, CalendarHeart, Clock, Dice5, Flame, HandCoins, HandHeart, HandHelping, Image, Lock, Megaphone, MessageCircleQuestion, MessagesSquare, Mic, MicVocal, Network, PartyPopper, PenLine, Presentation, Puzzle, ScanFace, Smile, Tent, Tv, PlayCircle, Radio, Route, SearchX, Sparkles, Users, WifiOff, Wrench, X, type LucideIcon,
-} from 'lucide-react';
+  CalendarCheck, CalendarHeart, Clock, Dice5, Flame, HandCoins, HandHeart, HandHelping, Image, Lock, Megaphone, MessageCircleQuestion, MessagesSquare, Mic, MicVocal, Network, PartyPopper, PenLine, Presentation, Puzzle, ScanFace, Smile, Tent, Tv, PlayCircle, Radio, Route, SearchX, Sparkles, Users, WifiOff, Wrench, X, NotebookPen, type LucideIcon } from 'lucide-react';
 import { useIsFetching } from '@tanstack/react-query';
 import { ApiError } from '../lib/api';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -20,7 +19,7 @@ export const CourseIcon = ({ name, className }: { name: string; className?: stri
 };
 
 export const LESSON_ICON: Record<string, LucideIcon> = {
-  VIDEO: PlayCircle, AUDIO: Headphones, TEXT: BookOpen, QUIZ: ListChecks, PRACTICE: Sparkles, WORKSHEET: PenLine, MISSION: Flag, TOOL: Wrench, LIVE: Radio,
+  VIDEO: PlayCircle, AUDIO: Headphones, TEXT: BookOpen, QUIZ: ListChecks, PRACTICE: Sparkles, WORKSHEET: PenLine, MISSION: Flag, TOOL: Wrench, LIVE: Radio, WORKBOOK: NotebookPen,
 };
 
 /** بارگذاری صفحه: اسکلتِ هم‌شکلِ محتوا، نه چرخنده. با تأخیر کوتاه دیده می‌شود تا در بارگذاری سریع چشمک نزند */

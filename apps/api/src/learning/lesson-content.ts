@@ -24,8 +24,29 @@ export interface PracticeContent {
   steps: { id: string; situation: string; choices: { id: string; text: string; score: 0 | 1 | 2; feedback: string }[] }[];
 }
 
+/**
+ * دفترچهٔ تمرین (۱.۱۳): دادهٔ یک دفترچهٔ کامل (مثل «بالّتی هی أحسن») که قالبش را سامانهٔ نمایش‌دهنده دارد.
+ * data.sessions فهرست جلسه‌هاست؛ data.master رمز کل است و هرگز برای شرکت‌کننده فرستاده نمی‌شود.
+ * جلسه‌ها با پایان کلاس زندهٔ همان شماره در دوره باز می‌شوند (نه با رمز).
+ */
+export interface WorkbookContent { template: string; data: { sessions: { n: number; title: string }[]; master?: string; locks?: Record<string, string>; [k: string]: unknown } | null }
+export const WORKBOOK_TEMPLATES = ['ahsan-v1'] as const;
+export function workbookProblem(c: any): string | null {
+  if (!WORKBOOK_TEMPLATES.includes(c?.template)) return 'قالب دفترچه شناخته نیست';
+  if (!c?.data || !Array.isArray(c.data.sessions) || !c.data.sessions.length) return 'دادهٔ دفترچه (فایل جلسه‌ها) را بارگذاری کن';
+  if (c.data.sessions.some((x: any) => !x || typeof x.n !== 'number' || !x.title)) return 'هر جلسهٔ دفترچه شماره و عنوان لازم دارد';
+  return null;
+}
+/** دفترچه برای شرکت‌کننده: بی رمز کل و بی رمز جلسه‌ها */
+export function workbookForLearner(c: WorkbookContent) {
+  if (!c?.data) return c;
+  const { master: _m, locks: _l, ...rest } = c.data;
+  return { ...c, data: rest };
+}
+
 /** نسخهٔ امن برای یادگیرنده: پاسخ‌های درست حذف می‌شود */
 export function publicContent(type: string, content: any) {
+  if (type === 'WORKBOOK') return workbookForLearner(content);
   if (type === 'QUIZ' && content?.questions) {
     return {
       ...content,

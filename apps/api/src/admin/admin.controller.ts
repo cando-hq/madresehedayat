@@ -12,7 +12,7 @@ import { Db, InjectDb } from '../db/db.module';
 import { lessons, modules } from '../db/schema';
 import { eq } from 'drizzle-orm';
 
-const LESSON_TYPES = ['VIDEO', 'AUDIO', 'TEXT', 'QUIZ', 'PRACTICE', 'WORKSHEET', 'MISSION', 'TOOL', 'LIVE'] as const;
+const LESSON_TYPES = ['VIDEO', 'AUDIO', 'TEXT', 'QUIZ', 'PRACTICE', 'WORKSHEET', 'MISSION', 'TOOL', 'LIVE', 'WORKBOOK'] as const;
 const ROLE_NAMES = ['HQ_ADMIN', 'HQ_OPERATOR', 'INSTRUCTOR', 'RAHYAR', 'IMAM', 'ORG_ADMIN'] as const;
 
 class CreateCourseDto { @IsString() @Length(3, 120) title: string; }

@@ -25,9 +25,9 @@ type Mods = FullCourse['modules'];
 
 const COLORS = [['green', 'سبز'], ['dome', 'فیروزه‌ای'], ['deep', 'آبی'], ['flame', 'زرد'], ['rose', 'سرخ']];
 /** نوع‌های درس در منوی «افزودن»؛ پنج تای اول پرکاربردند */
-const ADD_TYPES: [LessonType, string][] = [['VIDEO', 'ویدیو'], ['AUDIO', 'صوت'], ['TEXT', 'متن'], ['QUIZ', 'آزمون'], ['MISSION', 'مأموریت'], ['PRACTICE', 'تمرین'], ['WORKSHEET', 'برگهٔ کار'], ['TOOL', 'ابزار کار'], ['LIVE', 'جلسهٔ زنده']];
-const NEW_TITLE: Record<string, string> = { VIDEO: 'ویدیوی تازه', AUDIO: 'صوت تازه', TEXT: 'متن تازه', QUIZ: 'آزمون کوتاه', MISSION: 'مأموریت میدانی', PRACTICE: 'تمرین تازه', WORKSHEET: 'برگهٔ کار', TOOL: 'کار با ابزار', LIVE: 'جلسهٔ زنده' };
-export const TYPE_TINT: Record<string, string> = { VIDEO: 'tint-deep cover', AUDIO: 'tint-dome cover', TEXT: 'bg-sunken text-body', QUIZ: 'tint-green cover', MISSION: 'tint-flame cover', PRACTICE: 'tint-peri cover', WORKSHEET: 'tint-amber cover', TOOL: 'tint-sky cover', LIVE: 'tint-rose cover' };
+const ADD_TYPES: [LessonType, string][] = [['VIDEO', 'ویدیو'], ['AUDIO', 'صوت'], ['TEXT', 'متن'], ['QUIZ', 'آزمون'], ['MISSION', 'مأموریت'], ['PRACTICE', 'تمرین'], ['WORKSHEET', 'برگهٔ کار'], ['TOOL', 'ابزار کار'], ['LIVE', 'جلسهٔ زنده'], ['WORKBOOK', 'دفترچه']];
+const NEW_TITLE: Record<string, string> = { VIDEO: 'ویدیوی تازه', AUDIO: 'صوت تازه', TEXT: 'متن تازه', QUIZ: 'آزمون کوتاه', MISSION: 'مأموریت میدانی', PRACTICE: 'تمرین تازه', WORKSHEET: 'برگهٔ کار', TOOL: 'کار با ابزار', LIVE: 'جلسهٔ زنده', WORKBOOK: 'دفترچهٔ تمرین' };
+export const TYPE_TINT: Record<string, string> = { VIDEO: 'tint-deep cover', AUDIO: 'tint-dome cover', TEXT: 'bg-sunken text-body', QUIZ: 'tint-green cover', MISSION: 'tint-flame cover', PRACTICE: 'tint-peri cover', WORKSHEET: 'tint-amber cover', TOOL: 'tint-sky cover', LIVE: 'tint-rose cover', WORKBOOK: 'tint-amber cover' };
 
 export default function CourseEditor() {
   const { id } = useParams();
@@ -687,8 +687,34 @@ function ContentEditor({ type, c, set }: { type: LessonType; c: any; set: (c: an
     case 'PRACTICE': return <PracticeBuilder c={c} set={set} />;
     case 'TOOL': return <ToolPick c={c} set={set} />;
     case 'LIVE': return <LivePick c={c} set={set} />;
+    case 'WORKBOOK': return <WorkbookPick c={c} set={set} />;
     default: return <p className="text-muted">ویرایشگر این نوع درس در مرحلهٔ بعد ساخته می‌شود.</p>;
   }
+}
+
+/** دفترچه: فایل دادهٔ جلسه‌ها (JSON) بارگذاری می‌شود؛ شرکت‌کننده آن را در همراه قبس پر می‌کند */
+function WorkbookPick({ c, set }: { c: any; set: (c: any) => void }) {
+  const [err, setErr] = useState('');
+  const n = Array.isArray(c.data?.sessions) ? c.data.sessions.length : 0;
+  const load = async (f: File) => {
+    setErr('');
+    try {
+      const d = JSON.parse(await f.text());
+      if (!Array.isArray(d?.sessions) || !d.sessions.length) { setErr('در این فایل فهرست جلسه‌ها نیست'); return; }
+      set({ ...c, template: c.template || 'ahsan-v1', data: d });
+    } catch { setErr('این فایل JSON درستی نیست'); }
+  };
+  return (
+    <div className="grid gap-3">
+      <p className="hint">دفترچه را شرکت‌کننده‌ها در همراه قبس پر می‌کنند و جواب هر نفر جدا ذخیره می‌شود. هر جلسهٔ دفترچه وقتی باز می‌شود که جلسهٔ زندهٔ هم‌شمارهٔ دوره تمام شده باشد.</p>
+      {n > 0 && <p className="text-sm text-ink">{fa(n)} جلسه در دفترچه است{c.data?.locks ? '؛ کدهای باز کردن فقط برای استاد و تیم دیده می‌شود' : ''}.</p>}
+      <label className="btn btn-secondary w-fit">
+        <Upload className="size-4" />{n ? 'جایگزینی فایل دادهٔ دفترچه' : 'بارگذاری فایل دادهٔ دفترچه (JSON)'}
+        <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) load(f); }} />
+      </label>
+      {err && <p className="text-sm text-danger" role="alert">{err}</p>}
+    </div>
+  );
 }
 
 const SCORE: [number, string][] = [[2, 'بهترین'], [1, 'قابل قبول'], [0, 'ضعیف']];

@@ -9,7 +9,7 @@
  */
 import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Req, Injectable, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsObject, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import { createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 import { AuthService } from '../auth/auth.service';
@@ -19,10 +19,10 @@ import { dec, enc, encJson, decJson, mobileKey } from '../common/crypto';
 import { normalizeMobile } from '../common/mobile';
 import { config } from '../config';
 import { Db, InjectDb } from '../db/db.module';
-import { courses, enrollments, events, lessonProgress, lessons, liveRecordings, modules, publisherAdmins, users } from '../db/schema';
+import { courses, enrollments, events, lessonProgress, lessons, liveRecordings, modules, publisherAdmins, publishers, roleGrants, users } from '../db/schema';
 import { LearningService } from '../learning/learning.service';
 import { workbookForLearner, WorkbookContent } from '../learning/lesson-content';
-import { LiveService } from '../live/live';
+import { bbbEnabled, LiveService } from '../live/live';
 import { LivesService } from '../live/lives';
 
 const err = (code: string, message: string) => ({ code, message });
@@ -36,6 +36,33 @@ class PartnerUserDto {
   @IsOptional() @IsString() @Length(1, 60) firstName?: string;
   @IsOptional() @IsString() @Length(1, 60) lastName?: string;
   @IsOptional() @IsIn(['MALE', 'FEMALE']) gender?: 'MALE' | 'FEMALE';
+}
+class SetupPersonDto {
+  @IsString() @Length(10, 14) mobile: string;
+  @IsString() @Length(1, 60) firstName: string;
+  @IsOptional() @IsString() @Length(1, 60) lastName?: string;
+  @IsOptional() @IsIn(['MALE', 'FEMALE']) gender?: 'MALE' | 'FEMALE';
+  @IsIn(['TEACHER', 'DABIR']) role: 'TEACHER' | 'DABIR';
+}
+class SetupLivesDto {
+  @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) days: number[];
+  @Matches(/^\d{1,2}:\d{2}$/) time: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) from: string;
+  @IsInt() @Min(1) @Max(60) count: number;
+  @IsInt() @Min(15) @Max(300) minutes: number;
+  @IsOptional() @IsBoolean() pastOk?: boolean;
+}
+/** راه‌اندازی یک‌جای دوره از سوی شریک: برگزارکننده، تیم (استاد و دبیر)، دوره، دفترچه و جلسه‌های زنده؛ بار دوم همان را به‌روز می‌کند */
+class SetupDto {
+  @Matches(/^[a-z0-9][a-z0-9-]{2,59}$/) key: string;
+  @IsString() @Length(2, 80) publisher: string;
+  @IsOptional() @IsString() @Length(2, 120) title?: string;
+  @IsOptional() @IsString() @Length(0, 200) subtitle?: string;
+  @IsOptional() @IsString() @Length(0, 3000) about?: string;
+  @IsOptional() @IsObject() workbook?: Record<string, unknown>;
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SetupPersonDto) people?: SetupPersonDto[];
+  @IsOptional() @ValidateNested() @Type(() => SetupLivesDto) lives?: SetupLivesDto;
+  @IsOptional() @IsBoolean() dry?: boolean;
 }
 class UpcomingDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(24 * 60) minutes?: number;
@@ -181,6 +208,93 @@ export class PartnerService {
     return { lives: out };
   }
 
+  async setup(partner: string, d: SetupDto) {
+    const notes: string[] = [];
+    // ۱. برگزارکننده (با نام)
+    let pub = await this.db.query.publishers.findFirst({ where: eq(publishers.name, d.publisher.trim()) });
+    if (!pub && !d.dry) [pub] = await this.db.insert(publishers).values({ name: d.publisher.trim(), status: 'ACTIVE', kind: 'شریک', referrer: partner } as any).returning();
+    if (!pub && d.dry) notes.push('برگزارکننده ساخته می‌شود');
+    // ۲. تیم: استاد و دبیر با حساب بی‌صدا (از راه شریک)
+    let teacherId: string | null = null, teacherName: string | null = null;
+    for (const p of d.people ?? []) {
+      if (d.dry) { notes.push(p.role === 'TEACHER' ? 'استاد به تیم می‌آید' : 'دبیر به تیم می‌آید'); continue; }
+      const u = await this.ensureUser(partner, p);
+      await this.db.insert(publisherAdmins).values({ publisherId: pub!.id, userId: u.id }).onConflictDoNothing();
+      await this.db.insert(roleGrants).values({ userId: u.id, role: 'ORG_ADMIN', networkId: null } as any).onConflictDoNothing();
+      if (p.role === 'TEACHER' && !teacherId) { teacherId = u.id; teacherName = `${p.firstName} ${p.lastName ?? ''}`.trim(); }
+    }
+    // ۳. دوره (با نشانی ثابت)
+    let c = await this.db.query.courses.findFirst({ where: eq(courses.slug, d.key) });
+    if (c && c.publisherId && pub && c.publisherId !== pub.id) throw new ForbiddenException(err('other_pub', 'این نشانی مال دورهٔ برگزارکنندهٔ دیگری است'));
+    if (!c && !d.title) throw new BadRequestException(err('title', 'برای ساختن دوره، نام لازم است'));
+    if (d.dry) return { ok: true, dry: true, exists: !!c, notes, lives: d.lives ? (await this.planLives(d.lives, d.workbook ?? null, c?.id ?? null)).map((x) => ({ n: x.n, title: x.title, startsAt: x.startsAt, past: x.past })) : [] };
+    const patch: Record<string, unknown> = { publisherId: pub!.id, status: 'PUBLISHED', reviewStatus: 'PUBLISHED' };
+    if (d.title) patch.title = d.title.trim();
+    if (d.subtitle !== undefined) patch.subtitle = d.subtitle.trim() || null;
+    if (d.about !== undefined) patch.about = d.about.trim() || null;
+    if (teacherId) { patch.instructorId = teacherId; patch.instructor = teacherName; }
+    if (!c) {
+      [c] = await this.db.insert(courses).values({ slug: d.key, title: d.title!.trim(), ...patch } as any).returning();
+      await this.db.insert(modules).values({ courseId: c.id, title: 'بخش ۱', order: 0 });
+      notes.push('دوره ساخته شد');
+    } else { [c] = await this.db.update(courses).set(patch as any).where(eq(courses.id, c.id)).returning(); notes.push('دوره به‌روز شد'); }
+    // ۴. دفترچه
+    if (d.workbook) {
+      const sess = (d.workbook as any).sessions;
+      if (!Array.isArray(sess) || !sess.length) throw new BadRequestException(err('wb', 'در دفترچه فهرست جلسه‌ها نیست'));
+      const wb = await this.db.select({ id: lessons.id }).from(lessons).innerJoin(modules, eq(modules.id, lessons.moduleId))
+        .where(and(eq(modules.courseId, c.id), eq(lessons.type, 'WORKBOOK' as any))).limit(1);
+      const content = { template: 'ahsan-v1', data: d.workbook };
+      if (wb[0]) await this.db.update(lessons).set({ content } as any).where(eq(lessons.id, wb[0].id));
+      else {
+        const [m] = await this.db.select({ id: modules.id }).from(modules).where(eq(modules.courseId, c.id)).orderBy(asc(modules.order)).limit(1);
+        await this.db.insert(lessons).values({ moduleId: m.id, title: 'دفترچهٔ تمرین', type: 'WORKBOOK', order: 0, required: false, content } as any);
+      }
+      notes.push(`دفترچه با ${sess.length} جلسه`);
+    }
+    // ۵. جلسه‌های زنده (فقط اگر دوره هنوز جلسه ندارد)
+    let made = 0;
+    if (d.lives) {
+      const have = (await this.courseLives(c.id)).length;
+      if (have) notes.push(`دوره از قبل ${have} جلسه دارد؛ جلسهٔ تازه ساخته نشد`);
+      else {
+        if (!bbbEnabled()) throw new BadRequestException(err('need_bbb', 'سرور کلاس مدرسه راه نیفتاده است'));
+        if (!teacherId) {
+          const t = c.instructorId; if (!t) throw new BadRequestException(err('teacher', 'برای ساختن جلسه‌ها، استاد دوره لازم است'));
+          teacherId = t; teacherName = c.instructor;
+        }
+        const plan = await this.planLives(d.lives, d.workbook ?? null, c.id);
+        if (!d.lives.pastOk && plan.some((x) => x.startsAt.getTime() < Date.now() - 5 * MIN)) throw new BadRequestException(err('past', 'بعضی جلسه‌ها در گذشته‌اند؛ pastOk لازم است'));
+        const rows = plan.map((x) => ({
+          title: x.title, description: null, kind: 'ONLINE', startsAt: x.startsAt, endsAt: new Date(x.startsAt.getTime() + d.lives!.minutes * MIN),
+          onlineUrl: null, useBbb: true, record: !x.past, isLive: true, publisherId: pub!.id, instructorId: teacherId, hostName: teacherName,
+          courseId: c!.id, audiencePathId: null, audienceCourseOnly: true, status: 'PUBLISHED', reviewStatus: 'PUBLISHED', waitlist: false, createdById: teacherId, liveMode: 'CLASS',
+        }));
+        made = (await this.db.insert(events).values(rows as any).returning({ id: events.id })).length;
+        notes.push(`${made} جلسهٔ زنده ساخته شد`);
+      }
+    }
+    return { ok: true, course: { id: c.id, slug: c.slug, title: c.title }, publisherId: pub!.id, lives: made, notes };
+  }
+  /** زمان جلسه‌ها به وقت تهران؛ عنوان‌ها از دفترچه */
+  private async planLives(l: SetupLivesDto, wbData: Record<string, unknown> | null, courseId: string | null) {
+    let titles: string[] = ((wbData as any)?.sessions ?? []).map((s: any) => String(s?.title ?? ''));
+    if (!titles.length && courseId) {
+      const wb = await this.db.select({ content: lessons.content }).from(lessons).innerJoin(modules, eq(modules.id, lessons.moduleId))
+        .where(and(eq(modules.courseId, courseId), eq(lessons.type, 'WORKBOOK' as any))).limit(1);
+      titles = ((wb[0]?.content as any)?.data?.sessions ?? []).map((s: any) => String(s?.title ?? ''));
+    }
+    const [hh, mm] = l.time.split(':').map(Number), [y, mo, da] = l.from.split('-').map(Number), days = new Set(l.days);
+    const out: { n: number; title: string; startsAt: Date; past: boolean }[] = [];
+    for (let i = 0; out.length < l.count && i < 400; i++) {
+      const day = new Date(Date.UTC(y, mo - 1, da + i)); if (!days.has(day.getUTCDay())) continue;
+      const startsAt = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm) - 3.5 * 60 * MIN);
+      const n = out.length + 1;
+      out.push({ n, title: (titles[n - 1] ? `جلسهٔ ${n}: ${titles[n - 1]}` : `جلسهٔ ${n}`).slice(0, 120), startsAt, past: startsAt.getTime() + l.minutes * MIN < Date.now() });
+    }
+    return out;
+  }
+
   async enroll(u: AuthUser, key: string) {
     await this.learning.enroll(u.id, key);
     return this.courseCard(u, await this.course(key));
@@ -244,6 +358,10 @@ export class PartnerController {
   /** کلاس‌های نزدیک برای یادآوری (بی کاربر؛ شریک خودش یادآوری می‌فرستد) */
   @Public() @Post('upcoming') @HttpCode(200)
   upcoming(@Req() q: any, @Body() d: UpcomingDto) { return this.s.upcoming(this.s.partnerOf(q), d.minutes ?? 60); }
+
+  /** راه‌اندازی یک‌جای دوره (بی کاربر؛ شریک به‌جای ستاد) */
+  @Public() @Post('setup') @HttpCode(200)
+  setup(@Req() q: any, @Body() d: SetupDto) { return this.s.setup(this.s.partnerOf(q), d); }
 
   @Public() @Post('me') @HttpCode(200)
   async me(@Req() k: any, @Body() d: AsUserDto) { const u = await this.who(k, d); return { userId: u.id, roles: u.roles }; }

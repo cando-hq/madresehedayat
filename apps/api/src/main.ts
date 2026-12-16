@@ -15,7 +15,7 @@ async function bootstrap() {
   // ذخیرهٔ درس (به‌ویژه دادهٔ دفترچهٔ ۲۶جلسه‌ای، حدود ۱ مگابایت) بیش از ۱۰۰ کیلوبایت پیش‌فرض است؛ بقیهٔ مسیرها همان سقف کوچک را دارند
   // (پوشش بی‌نام لازم است: Nest اگر لایه‌ای به نام jsonParser ببیند، پارسر سراسری خودش را نمی‌گذارد)
   const bigJson = json({ limit: '4mb' });
-  app.use('/api/admin/lessons', (req: any, res: any, next: any) => bigJson(req, res, next));
+  for (const p of ['/api/admin/lessons', '/api/partner/setup']) app.use(p, (req: any, res: any, next: any) => bigJson(req, res, next));
   app.use(helmet());
   app.use(cookieParser());
   app.set('trust proxy', 1);

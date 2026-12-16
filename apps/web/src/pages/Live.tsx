@@ -206,6 +206,7 @@ export function LiveNew() {
           {!d.onlyCourses && <div className="flex flex-wrap gap-2">{([['ALL', 'همه'], ['PATH', 'کنشگران یک مسیر'], ['COURSE', 'شرکت‌کنندگان یک دوره']] as const).map(([k, l]) => <button key={k} type="button" className={seg(f.audience === k)} aria-pressed={f.audience === k} onClick={() => setF({ ...f, audience: k })} disabled={(k === 'PATH' && !d.paths.length) || (k === 'COURSE' && !d.courses.length)}>{l}</button>)}</div>}
           {f.audience === 'PATH' && <select className="input" value={f.pathId} onChange={(e) => setF({ ...f, pathId: e.target.value })} aria-label="مسیر"><option value="">مسیر را انتخاب کن</option>{d.paths.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
           {f.audience === 'COURSE' && <select className="input" value={f.courseId} onChange={(e) => setF({ ...f, courseId: e.target.value })} aria-label="دوره"><option value="">دوره را انتخاب کن</option>{d.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>}
+          {f.audience === 'COURSE' && f.courseId && d.bbb && <SeriesBox courseId={f.courseId} minutes={f.minutes} mode={f.mode} record={f.record} hostMobile={f.hostOther ? f.hostMobile : ''} />}
           <p className="text-sm text-muted">{f.audience === 'ALL' ? 'در زبانهٔ «پخش زنده» همه می‌بینند و هر کس بخواهد «یادم بینداز» می‌زند.' : 'همین که بسازی خبرشان می‌کنیم و ربع ساعت پیش از شروع یادشان می‌اندازیم.'}</p>
         </fieldset>
         {f.audience === 'ALL' && (d.hq || d.publishers.length > 1) && <label className="field"><span>به نام</span><select className="input" value={f.publisherId} onChange={(e) => setF({ ...f, publisherId: e.target.value })}>{d.hq && <option value="">ستاد مدرسهٔ هدایت</option>}{d.publishers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
@@ -224,6 +225,43 @@ export function LiveNew() {
       {errs && <p className="err" role="alert">{errs}</p>}
       <div className="flex flex-wrap gap-2"><button className="btn btn-primary btn-lg" disabled={create.isPending}>{create.isPending ? 'یک لحظه…' : f.now ? <><Radio className="size-5" />بساز و برو به اتاق پخش</> : 'بساز'}</button><button type="button" className="btn btn-ghost btn-lg" onClick={() => nav(-1)}>انصراف</button></div>
     </form>
+  );
+}
+
+/* ───────── چند جلسهٔ یک دوره با یک فرم (۱.۱۳.۴) ───────── */
+const WEEK: [number, string][] = [[6, 'شنبه'], [0, 'یکشنبه'], [1, 'دوشنبه'], [2, 'سه‌شنبه'], [3, 'چهارشنبه'], [4, 'پنجشنبه'], [5, 'جمعه']];
+type SeriesRes = { ok: boolean; dry?: boolean; created?: number; sessions: { n: number; title: string; startsAt: string; past: boolean }[] };
+function SeriesBox({ courseId, minutes, mode, record, hostMobile }: { courseId: string; minutes: number; mode: Mode; record: boolean; hostMobile: string }) {
+  const nav = useNavigate(); const toast = useToast(); const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [s, setS] = useState({ first: '', days: [] as number[], count: 12, pastOk: false });
+  const [prev, setPrev] = useState<SeriesRes | null>(null); const [er, setEr] = useState('');
+  const body = (dry: boolean) => {
+    const t = new Date(new Date(s.first).getTime() + 3.5 * 3600_000); // وقت تهران
+    return { courseId, days: s.days, time: t.toISOString().slice(11, 16), from: t.toISOString().slice(0, 10), count: s.count, minutes, mode, record, pastOk: s.pastOk, hostMobile: hostMobile || undefined, dry };
+  };
+  const run = useMutation({
+    mutationFn: (dry: boolean) => api<SeriesRes>('/v2/lives/series', { body: body(dry) }),
+    onSuccess: (r) => { setEr(''); if (r.dry) setPrev(r); else { qc.invalidateQueries({ queryKey: ['v2', 'lives'] }); toast(`${fa(r.created ?? 0)} جلسه ساخته شد`); nav('/live', { replace: true }); } },
+    onError: (e) => setEr(errorText(e)),
+  });
+  const check = (dry: boolean) => { if (!s.first) return setEr('روز و ساعت جلسهٔ اول را بگو'); if (!s.days.length) return setEr('روزهای هفته را انتخاب کن'); run.mutate(dry); };
+  if (!open) return <button type="button" className="btn btn-secondary w-fit" onClick={() => setOpen(true)}><CalendarClock className="size-4" />چند جلسه با هم (برنامهٔ کل دوره)</button>;
+  return (
+    <div className="grid gap-3 rounded-2xl border border-line p-4">
+      <b className="text-ink">برنامهٔ جلسه‌های دوره</b>
+      <p className="text-sm text-muted">عنوان هر جلسه از دفترچهٔ دوره برداشته می‌شود (اگر دوره دفترچه دارد). مدت، شیوه، میزبان و ضبط همان است که بالا انتخاب کردی.</p>
+      <JalaliInput label="جلسهٔ اول (روز و ساعت)" value={s.first} onChange={(v) => { setS({ ...s, first: v }); setPrev(null); }} />
+      <div className="flex flex-wrap gap-2" role="group" aria-label="روزهای هفته">{WEEK.map(([k, l]) => <button key={k} type="button" className={seg(s.days.includes(k))} aria-pressed={s.days.includes(k)} onClick={() => { setS({ ...s, days: s.days.includes(k) ? s.days.filter((x) => x !== k) : [...s.days, k] }); setPrev(null); }}>{l}</button>)}</div>
+      <label className="field"><span>چند جلسه؟</span><input className="input w-28" type="number" min={1} max={60} value={s.count} onChange={(e) => { setS({ ...s, count: Math.max(1, Math.min(60, +e.target.value || 1)) }); setPrev(null); }} /></label>
+      <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5" checked={s.pastOk} onChange={(e) => { setS({ ...s, pastOk: e.target.checked }); setPrev(null); }} /><span><b className="text-ink">دوره از قبل شروع شده</b><span className="block text-sm text-muted">جلسه‌های گذشته هم ثبت می‌شوند، بی خبر و بی ضبط، تا دفترچهٔ همان جلسه‌ها باز شود.</span></span></label>
+      {prev && <div className="grid max-h-72 gap-1 overflow-y-auto rounded-xl bg-sunken p-3 text-sm">{prev.sessions.map((x) => <div key={x.n} className="flex gap-2"><span className="tnum w-36 shrink-0 text-muted">{jDateTime(x.startsAt)}</span><span className={x.past ? 'text-muted' : 'text-ink'}>{x.title}{x.past ? ' (گذشته)' : ''}</span></div>)}</div>}
+      {er && <p className="err" role="alert">{er}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-secondary" onClick={() => check(true)} disabled={run.isPending}>پیش‌نمایش</button>
+        {prev && <button type="button" className="btn btn-primary" onClick={async () => { if (await ask({ title: `${fa(prev.sessions.length)} جلسه ساخته شود؟`, body: 'شرکت‌کنندگان یک خبر برای کل برنامه می‌گیرند.', ok: 'بساز' })) check(false); }} disabled={run.isPending}>ساختن {fa(prev.sessions.length)} جلسه</button>}
+      </div>
+    </div>
   );
 }
 

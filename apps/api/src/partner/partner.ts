@@ -9,13 +9,13 @@
  */
 import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Req, Injectable, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsIn, IsObject, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { IsIn, IsInt, IsObject, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
+import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import { createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 import { AuthService } from '../auth/auth.service';
 import { userIdByMobile } from '../auth/mobiles';
 import { AuthUser, Public } from '../common/auth.decorators';
-import { enc, encJson, decJson, mobileKey } from '../common/crypto';
+import { dec, enc, encJson, decJson, mobileKey } from '../common/crypto';
 import { normalizeMobile } from '../common/mobile';
 import { config } from '../config';
 import { Db, InjectDb } from '../db/db.module';
@@ -36,6 +36,9 @@ class PartnerUserDto {
   @IsOptional() @IsString() @Length(1, 60) firstName?: string;
   @IsOptional() @IsString() @Length(1, 60) lastName?: string;
   @IsOptional() @IsIn(['MALE', 'FEMALE']) gender?: 'MALE' | 'FEMALE';
+}
+class UpcomingDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(24 * 60) minutes?: number;
 }
 class AsUserDto {
   @ValidateNested() @Type(() => PartnerUserDto) user: PartnerUserDto;
@@ -89,7 +92,9 @@ export class PartnerService {
       } as any).returning({ id: users.id });
       id = u.id;
     }
-    const u = await this.db.query.users.findFirst({ where: eq(users.id, id), columns: { isActive: true } });
+    const u = await this.db.query.users.findFirst({ where: eq(users.id, id), columns: { isActive: true, partner: true } });
+    // users.partner یعنی «این آدم از راه این شریک می‌آید»؛ یادآوری کلاس فقط برای همین‌ها به شریک برمی‌گردد
+    if (u && !u.partner) await this.db.update(users).set({ partner } as any).where(eq(users.id, id));
     if (!u?.isActive) throw new ForbiddenException(err('inactive', 'این حساب در مدرسه بسته شده است'));
     return { id, roles: await this.auth.rolesOf(id) };
   }
@@ -152,6 +157,30 @@ export class PartnerService {
     };
   }
 
+  /**
+   * کلاس‌هایی که در «minutes» دقیقهٔ آینده شروع می‌شوند، با شمارهٔ کسانی که باید یادآوری بگیرند:
+   * شرکت‌کننده‌های دوره، استاد و تیم برگزارکننده؛ فقط آن‌هایی که از راه همین شریک آمده‌اند.
+   */
+  async upcoming(partner: string, minutes: number) {
+    const now = new Date(), to = new Date(Date.now() + minutes * MIN);
+    const lv = await this.db.select({ e: events, c: courses }).from(events).innerJoin(courses, eq(courses.id, events.courseId))
+      .where(and(eq(events.isLive, true), eq(events.status, 'PUBLISHED'), eq(courses.status, 'PUBLISHED'), gt(events.startsAt, now), lte(events.startsAt, to)))
+      .orderBy(asc(events.startsAt)).limit(50);
+    const out = [];
+    for (const { e, c } of lv) {
+      const n = (await this.courseLives(c.id)).findIndex((x) => x.id === e.id) + 1;
+      const learners = await this.db.select({ id: enrollments.userId }).from(enrollments).where(and(eq(enrollments.courseId, c.id), isNull(enrollments.archivedAt)));
+      const team = c.publisherId ? await this.db.select({ id: publisherAdmins.userId }).from(publisherAdmins).where(eq(publisherAdmins.publisherId, c.publisherId)) : [];
+      const tIds = new Set([...team.map((r) => r.id), ...(c.instructorId ? [c.instructorId] : [])]);
+      const ids = [...new Set([...learners.map((r) => r.id), ...tIds])];
+      const people = ids.length ? await this.db.select({ id: users.id, m: users.mobileEnc }).from(users)
+        .where(and(inArray(users.id, ids), eq(users.partner, partner), eq(users.isActive, true))) : [];
+      const rcpt = people.map((p) => ({ mobile: dec(p.m), teacher: tIds.has(p.id) })).filter((p) => p.mobile);
+      out.push({ id: e.id, n, title: e.title, startsAt: e.startsAt, course: { slug: c.slug, title: c.title }, to: rcpt });
+    }
+    return { lives: out };
+  }
+
   async enroll(u: AuthUser, key: string) {
     await this.learning.enroll(u.id, key);
     return this.courseCard(u, await this.course(key));
@@ -211,6 +240,10 @@ export class PartnerController {
   /** بررسی اتصال شریک، بی کاربر */
   @Public() @Post('ping') @HttpCode(200)
   ping(@Req() q: any) { return { ok: true, partner: this.s.partnerOf(q) }; }
+
+  /** کلاس‌های نزدیک برای یادآوری (بی کاربر؛ شریک خودش یادآوری می‌فرستد) */
+  @Public() @Post('upcoming') @HttpCode(200)
+  upcoming(@Req() q: any, @Body() d: UpcomingDto) { return this.s.upcoming(this.s.partnerOf(q), d.minutes ?? 60); }
 
   @Public() @Post('me') @HttpCode(200)
   async me(@Req() k: any, @Body() d: AsUserDto) { const u = await this.who(k, d); return { userId: u.id, roles: u.roles }; }

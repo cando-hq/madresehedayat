@@ -3,6 +3,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { config } from './config';
@@ -11,6 +12,10 @@ import { AllErrorsFilter, validationException } from './common/errors';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
   app.setGlobalPrefix('api');
+  // ذخیرهٔ درس (به‌ویژه دادهٔ دفترچهٔ ۲۶جلسه‌ای، حدود ۱ مگابایت) بیش از ۱۰۰ کیلوبایت پیش‌فرض است؛ بقیهٔ مسیرها همان سقف کوچک را دارند
+  // (پوشش بی‌نام لازم است: Nest اگر لایه‌ای به نام jsonParser ببیند، پارسر سراسری خودش را نمی‌گذارد)
+  const bigJson = json({ limit: '4mb' });
+  app.use('/api/admin/lessons', (req: any, res: any, next: any) => bigJson(req, res, next));
   app.use(helmet());
   app.use(cookieParser());
   app.set('trust proxy', 1);

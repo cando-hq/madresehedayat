@@ -6,7 +6,7 @@
  * مخاطب «یادم بینداز» می‌زند (همان ثبت‌نام) و از ۱۵ دقیقه پیش با یک ضربه وارد می‌شود؛ ورود خودش ثبت‌نام هم هست.
  */
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Patch, Post } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { userIdByMobile } from '../auth/mobiles';
@@ -14,7 +14,7 @@ import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { normalizeMobile } from '../common/mobile';
 import { config } from '../config';
 import { Db, InjectDb } from '../db/db.module';
-import { auditLogs, courses, enrollments, events, liveRecordings, pathEnrollments, paths2, publisherAdmins, publishers, registrations, users } from '../db/schema';
+import { auditLogs, courses, enrollments, events, lessons, liveRecordings, modules, pathEnrollments, paths2, publisherAdmins, publishers, registrations, users } from '../db/schema';
 import { Notifier } from '../notifications/notifications';
 import { bbbEnabled, LiveService } from './live';
 
@@ -48,6 +48,21 @@ export class LivePatchDto {
   @IsOptional() @IsBoolean() record?: boolean;
   @IsOptional() @IsString() @MaxLength(500) onlineUrl?: string;
   @IsOptional() @IsIn(['LECTURE', 'CLASS', 'MEETING']) mode?: 'LECTURE' | 'CLASS' | 'MEETING';
+}
+/** چند جلسهٔ زندهٔ یک دوره با یک فرم (۱.۱۳.۴): روزهای هفته + ساعت (به وقت تهران) + شمار جلسه‌ها */
+export class LiveSeriesDto {
+  @IsString() courseId: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) days: number[]; // ۰ یکشنبه … ۶ شنبه
+  @IsString() @Matches(/^\d{2}:\d{2}$/) time: string;
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) from: string; // تاریخ میلادی روز اول (تهران)
+  @IsInt() @Min(1) @Max(60) count: number;
+  @IsInt() @Min(15) @Max(240) minutes: number;
+  @IsOptional() @IsString() @MaxLength(80) titlePrefix?: string;
+  @IsOptional() @IsBoolean() pastOk?: boolean; // دوره‌ای که از قبل شروع شده: جلسه‌های گذشته هم ثبت شوند (بی خبر و بی ضبط)
+  @IsOptional() @IsString() hostMobile?: string;
+  @IsOptional() @IsBoolean() record?: boolean;
+  @IsOptional() @IsIn(['LECTURE', 'CLASS', 'MEETING']) mode?: 'LECTURE' | 'CLASS' | 'MEETING';
+  @IsOptional() @IsBoolean() dry?: boolean;
 }
 class StopDto { @IsString() @Length(2, 300) reason: string }
 
@@ -100,6 +115,55 @@ export class LivesService {
       onlyCourses: !hq && !pubIds.length,
       publishers: pubs, paths: ps, courses: cs,
     };
+  }
+
+  async series(u: AuthUser, d: LiveSeriesDto) {
+    const o = await this.options(u);
+    if (!o.canCreate) throw new ForbiddenException(err('forbidden', 'پخش زنده را ستاد، برگزارکنندگان و استادها می‌سازند'));
+    const c = o.courses.find((x) => x.id === d.courseId);
+    if (!c) throw new BadRequestException(err('no_course', 'دوره را از فهرست انتخاب کن'));
+    if (!bbbEnabled()) throw new BadRequestException(err('need_bbb', 'برای چند جلسه با هم، سرور کلاس مدرسه باید راه افتاده باشد'));
+    const [hh, mm] = d.time.split(':').map(Number);
+    if (hh > 23 || mm > 59) throw new BadRequestException(err('bad_time', 'ساعت درست نیست'));
+    const days = new Set(d.days);
+    // عنوان‌ها از دفترچهٔ دوره، اگر هست
+    const wb = await this.db.select({ content: lessons.content }).from(lessons).innerJoin(modules, eq(modules.id, lessons.moduleId))
+      .where(and(eq(modules.courseId, c.id), eq(lessons.type, 'WORKBOOK' as any))).limit(1);
+    const wbTitles: string[] = ((wb[0]?.content as any)?.data?.sessions ?? []).map((s: any) => String(s?.title ?? ''));
+    const TEHRAN = 3.5 * 60 * MIN;
+    const [y, mo, da] = d.from.split('-').map(Number);
+    const out: { n: number; title: string; startsAt: Date; past: boolean }[] = [];
+    for (let i = 0; out.length < d.count && i < 400; i++) {
+      const day = new Date(Date.UTC(y, mo - 1, da + i)); // روز تقویمی تهران
+      if (!days.has(day.getUTCDay())) continue;
+      const startsAt = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm) - TEHRAN);
+      const n = out.length + 1;
+      const t = wbTitles[n - 1] ? `جلسهٔ ${n}: ${wbTitles[n - 1]}` : `${(d.titlePrefix || c.title).trim()} · جلسهٔ ${n}`;
+      out.push({ n, title: t.slice(0, 120), startsAt, past: startsAt.getTime() + d.minutes * MIN < Date.now() });
+    }
+    if (!d.pastOk && out.some((x) => x.startsAt.getTime() < Date.now() - 5 * MIN)) throw new BadRequestException(err('past', 'بعضی جلسه‌ها در گذشته‌اند؛ اگر دوره از قبل شروع شده، «جلسه‌های گذشته هم ثبت شوند» را بزن'));
+    const preview = out.map((x) => ({ n: x.n, title: x.title, startsAt: x.startsAt, past: x.past }));
+    if (d.dry) return { ok: true, dry: true, sessions: preview };
+    let hostId: string | null = null;
+    if (d.hostMobile?.trim()) {
+      const m = normalizeMobile(d.hostMobile); if (!m) throw new BadRequestException(err('bad_mobile', 'شمارهٔ میزبان درست نیست'));
+      hostId = await userIdByMobile(this.db, m);
+      if (!hostId) throw new BadRequestException(err('no_host', 'میزبان باید یک بار با همین شماره وارد مدرسه شده باشد'));
+    }
+    const host = await this.db.query.users.findFirst({ where: eq(users.id, hostId ?? u.id), columns: { firstName: true, lastName: true } });
+    const rows = out.map((x) => ({
+      title: x.title, description: null, kind: 'ONLINE', startsAt: x.startsAt, endsAt: new Date(x.startsAt.getTime() + d.minutes * MIN),
+      onlineUrl: null, useBbb: true, record: !x.past && d.record !== false, isLive: true, publisherId: c.publisherId, instructorId: hostId ?? u.id,
+      hostName: host ? `${host.firstName} ${host.lastName}`.trim() : null, courseId: c.id, audiencePathId: null, audienceCourseOnly: true,
+      status: 'PUBLISHED', reviewStatus: 'PUBLISHED', waitlist: false, createdById: u.id, liveMode: d.mode ?? 'CLASS',
+    }));
+    const ins = await this.db.insert(events).values(rows as any).returning({ id: events.id });
+    await this.db.insert(auditLogs).values({ actorId: u.id, action: 'live.series', target: c.id, meta: { count: ins.length } } as any);
+    // یک خبر برای کل برنامه، نه یکی برای هر جلسه
+    const ids = (await this.db.select({ u: enrollments.userId }).from(enrollments).where(eq(enrollments.courseId, c.id))).map((r) => r.u).filter((x) => x !== u.id);
+    const next = out.find((x) => !x.past);
+    if (ids.length && next) await this.notify.send(ids, { kind: 'event_reminder', title: `برنامهٔ کلاس‌های «${c.title}» آماده شد`, body: 'از ربع ساعت پیش از هر جلسه وارد شو', link: `/live/${ins[out.indexOf(next)].id}` });
+    return { ok: true, created: ins.length, sessions: preview };
   }
 
   async create(u: AuthUser, d: LiveCreateDto) {
@@ -316,6 +380,7 @@ export class LivesController {
   @Get('lives/options') options(@CurrentUser() u: AuthUser) { return this.s.options(u); }
   @Get('lives/mine') mine(@CurrentUser() u: AuthUser) { return this.s.mine(u); }
   @Post('lives') create(@CurrentUser() u: AuthUser, @Body() d: LiveCreateDto) { return this.s.create(u, d); }
+  @Post('lives/series') @HttpCode(200) series(@CurrentUser() u: AuthUser, @Body() d: LiveSeriesDto) { return this.s.series(u, d); }
   @Get('lives/:id') detail(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.detail(u, id); }
   @Get('lives/:id/room') room(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.room(u, id); }
   @Patch('lives/:id') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: LivePatchDto) { return this.s.update(u, id, d); }

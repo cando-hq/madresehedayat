@@ -57,6 +57,13 @@ lst = P('courses', LEARN).json(); cs = lst['courses']
 card = next((x for x in cs if x['id'] == cid), None); ok(card is not None, 'کارت دوره آمد', lst)
 ok(card['role'] == 'LEARNER' and [s['state'] for s in card['sessions']] == ['ENDED', 'ENDED', 'SOON'] and card['ended'] == 2, 'سه جلسه با وضعیت درست', card.get('sessions'))
 ok(card['next'] and card['next']['n'] == 3 and card['workbooks'] and card['workbooks'][0]['id'] == wl['id'], 'جلسهٔ بعد و دفترچه در کارت', card)
+up = requests.post(f'{B}/partner/upcoming', headers=H, json={'minutes': 90}).json()
+lv = next((x for x in up.get('lives', []) if x['id'] == lives[2]), None)
+ok(lv and lv['n'] == 3 and lv['course']['slug'] == card['slug'], 'یادآوری: جلسهٔ ۳ در ۹۰ دقیقهٔ آینده', up)
+ms = [x['mobile'] for x in (lv or {}).get('to', [])]
+ok(LEARN['mobile'] in ms and OTHER['mobile'] not in ms and TEACH_M not in ms, 'یادآوری فقط برای شرکت‌کنندهٔ همراه (نه بی‌دوره، نه کسی که از همراه نیامده)', ms)
+ok(not any(x['id'] == lives[2] for x in requests.post(f'{B}/partner/upcoming', headers=H, json={'minutes': 30}).json()['lives']), 'یادآوری: در ۳۰ دقیقه نیست')
+ok(requests.post(f'{B}/partner/upcoming', json={'minutes': 90}).status_code == 401, 'یادآوری بی کلید پذیرفته نیست')
 r = P(f'lives/{lives[2]}/join', OTHER); ok(r.status_code == 403, 'کسی که دوره را ندارد وارد کلاس نمی‌شود', r.status_code)
 
 print('۴. دفترچه')

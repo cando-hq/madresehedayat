@@ -10,7 +10,7 @@ import {
   accessGrants, certificates, sponsors, coreMemberships, cores, courseDependencies, courses, enrollments, lessonProgress,
   lessons, modules, networkMembers, pathAttempts, paths, pathItems, quizAttempts, roleGrants, users,
 } from '../db/schema';
-import { gradeCheck, gradeQuiz, publicContent, QuizContent, skillStates } from './lesson-content';
+import { gradeCheck, gradeQuiz, hideAnswersUnlessPassed, publicContent, QuizContent, skillStates } from './lesson-content';
 import { GrowthService } from '../growth/growth';
 
 const RETRY_FREE = 2; // دو تلاش اول بی‌فاصله؛ از تلاش سوم ۲۴ ساعت فاصله
@@ -273,7 +273,7 @@ export class LearningService {
         .where(and(eq(certificates.userId, userId), eq(certificates.courseId, c.id)));
     }
     const after = [new Date(), ...prev.map((p) => p.at)];
-    return { score, passed, passScore: c.passScore, results, completion, nextAllowedAt: passed ? null : this.nextAttemptAt(after) };
+    return { score, passed, passScore: c.passScore, results: hideAnswersUnlessPassed(results, passed), completion, nextAllowedAt: passed ? null : this.nextAttemptAt(after) };
   }
 
   /** یادگیری فعال: پاسخ یک پرسش کوتاه وسط درس؛ چیزی ذخیره نمی‌شود و نمره‌ای ندارد */
@@ -388,7 +388,7 @@ export class LearningService {
         }
       }
     }
-    return { score, passed, passScore: p.passScore, results, certificate: certificate ?? null, nextAllowedAt: passed ? null : this.nextAttemptAt([new Date(), ...prev.map((x) => x.at)]) };
+    return { score, passed, passScore: p.passScore, results: hideAnswersUnlessPassed(results, passed), certificate: certificate ?? null, nextAllowedAt: passed ? null : this.nextAttemptAt([new Date(), ...prev.map((x) => x.at)]) };
   }
 
   private rand(n: number) { let s = ''; for (let i = 0; i < n; i++) s += CODE_ALPHA[randomInt(CODE_ALPHA.length)]; return s; }

@@ -307,6 +307,7 @@ function Quiz({ l, onChange }: { l: LessonDetail; onChange: (c?: Completion | nu
                 })}
               </div>
               {r?.explain && <p className={`mt-3 rounded-xl p-3 text-sm ${r.ok ? 'bg-leaf-soft text-leaf-ink' : 'bg-sunken text-body'}`}><b>{r.ok ? 'درست. ' : 'توضیح: '}</b>{r.explain}</p>}
+              {r && !r.ok && !r.correct.length && <p className="mt-3 rounded-xl bg-sunken p-3 text-sm text-body"><b>نادرست. </b>پاسخ درست پس از قبولی نشان داده می‌شود.</p>}
             </li>
           );
         })}

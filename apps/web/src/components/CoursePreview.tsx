@@ -127,12 +127,13 @@ function PreviewLesson({ l, passScore, onNext }: { l: PLesson; passScore: number
             <span className="text-xs text-muted">پرسش {fa(qi + 1)}{multi ? ' · همهٔ پاسخ‌های درست را بزن' : ''}</span>
             <b className="leading-8 text-ink">{q.text}</b>
             {q.options.map((o: any) => {
-              const on = s.includes(o.id), isRight = (q.correct ?? []).includes(o.id);
+              // مثل خود درس: تا قبولی، پاسخ درست پرسش غلط نشان داده نمی‌شود
+              const on = s.includes(o.id), isRight = (pass || okOf(q)) && (q.correct ?? []).includes(o.id);
               const cls = !checked ? (on ? 'border-leaf bg-leaf-soft text-ink' : 'border-line-strong bg-card') : isRight ? 'border-leaf bg-leaf-soft font-bold text-leaf-ink' : on ? 'border-rose bg-rose-soft text-rose-ink' : 'border-line bg-card text-muted';
               return <button key={o.id} type="button" aria-pressed={on} disabled={checked} onClick={() => setSel({ ...sel, [q.id]: multi ? (on ? s.filter((x) => x !== o.id) : [...s, o.id]) : [o.id] })}
                 className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-start text-sm ${cls}`}><span className={`size-4 shrink-0 border-2 ${multi ? 'rounded' : 'rounded-full'} ${on ? 'border-leaf bg-leaf' : 'border-line-strong'}`} />{o.text}</button>;
             })}
-            {checked && <p className={`rounded-xl p-3 text-sm ${okOf(q) ? 'bg-leaf-soft text-leaf-ink' : 'bg-sunken text-body'}`}><b>{okOf(q) ? 'درست. ' : 'نادرست. '}</b>{q.explain}</p>}
+            {checked && <p className={`rounded-xl p-3 text-sm ${okOf(q) ? 'bg-leaf-soft text-leaf-ink' : 'bg-sunken text-body'}`}><b>{okOf(q) ? 'درست. ' : 'نادرست. '}</b>{pass || okOf(q) ? q.explain : 'پاسخ درست پس از قبولی نشان داده می‌شود.'}</p>}
           </div>
         );
       })}

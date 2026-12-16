@@ -12,10 +12,10 @@ import { Brand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Spinner, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fa, jDate, minutes } from '../lib/fa';
+import { fa, jDate, minutes, lessonsLabel } from '../lib/fa';
 
 interface StudioData {
-  courses: { id: string; slug: string; title: string; status: string; statusFa: string; returnNote: string | null; lessonCount: number; learners: number; completed: number; publisher: string | null; missing: number }[];
+  courses: { id: string; slug: string; title: string; status: string; statusFa: string; returnNote: string | null; lessonCount: number; quizCount?: number; learners: number; completed: number; publisher: string | null; missing: number }[];
   questions: { id: string; title: string; body: string; by: string; lesson: string; createdAt: string; answers: number; answeredByMe: boolean }[];
   lives: { id: string; title: string; startsAt: string; endsAt: string; status: string; registered: number; attended: number; record: boolean; past: boolean }[];
   analytics: { course: string; lesson: string; type: string; durationSec: number; started: number; done: number; avgPos: number | null }[];
@@ -61,7 +61,7 @@ export function StudioCourses() {
         <div className="grid gap-4 md:grid-cols-2">
           {x.courses.map((c) => (
             <article key={c.id} className="card grid gap-3 p-5">
-              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><b className="block text-lg font-extrabold text-ink">{c.title}</b><span className="text-sm text-muted">{c.publisher ? `برای ${c.publisher}، ` : ''}{fa(c.lessonCount)} درس</span></div><span className={`chip ${CHIP[c.status]}`}>{c.statusFa}</span></div>
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><b className="block text-lg font-extrabold text-ink">{c.title}</b><span className="text-sm text-muted">{c.publisher ? `برای ${c.publisher}، ` : ''}{lessonsLabel(c.lessonCount, c.quizCount)}</span></div><span className={`chip ${CHIP[c.status]}`}>{c.statusFa}</span></div>
               {c.returnNote && <p className="rounded-xl bg-rose-soft p-3 text-sm text-rose-ink"><b>ستاد:</b> {c.returnNote}</p>}
               {c.missing > 0 && <p className="text-sm text-flame-ink">{fa(c.missing)} درس هنوز فایل صوت یا ویدیو ندارد.</p>}
               <div className="flex items-center gap-4 text-sm"><span><b className="tnum text-ink">{fa(c.learners)}</b> <span className="text-muted">کنشگر</span></span><span><b className="tnum text-ink">{fa(c.completed)}</b> <span className="text-muted">تمام کرده</span></span></div>

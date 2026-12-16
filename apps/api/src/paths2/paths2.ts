@@ -57,6 +57,8 @@ class CourseDto { @IsString() @Length(2, 80) title: string; @IsOptional() @IsIn(
 class CoursePatchDto { @IsOptional() @IsIn(['all', 'approve', 'none']) libraryShare?: string }
 class AssessDto { @IsString() pathId: string; @IsString() stepId: string; @IsOptional() @IsString() @Length(0, 400) note?: string }
 
+/** آزمون جلسه نیست: «تعداد درس» بی آزمون‌ها، و شمار آزمون‌ها جدا (برای نشان «آزمون دارد») */
+const lessonCounts = (ls: { type: string }[]) => ({ lessonCount: ls.filter((l) => l.type !== 'QUIZ').length, quizCount: ls.filter((l) => l.type === 'QUIZ').length });
 type Path2 = typeof paths2.$inferSelect;
 
 @Injectable()
@@ -119,7 +121,7 @@ export class Paths2Service {
     if (it.kind === 'course') {
       const c = await this.db.query.courses.findFirst({ where: eq(courses.id, it.refId) }); if (!c) return null;
       const st = await this.courseState(uid, c.id); const ls = await this.courseLessons(c.id);
-      return { kind: 'course', id: c.id, slug: c.slug, title: c.title, color: c.color, icon: c.icon, publisher: pubCard(c.publisherId ? await this.pubById(c.publisherId) : null), optional: !!it.optional, lessonCount: ls.length, durationSec: ls.reduce((s, l) => s + l.durationSec, 0), percent: st?.percent ?? 0, done: !!st?.completedAt, started: !!st, to: st?.lastLessonId ? `/lessons/${st.lastLessonId}` : `/courses/${c.slug}` };
+      return { kind: 'course', id: c.id, slug: c.slug, title: c.title, color: c.color, icon: c.icon, publisher: pubCard(c.publisherId ? await this.pubById(c.publisherId) : null), optional: !!it.optional, ...lessonCounts(ls), durationSec: ls.reduce((s, l) => s + l.durationSec, 0), percent: st?.percent ?? 0, done: !!st?.completedAt, started: !!st, to: st?.lastLessonId ? `/lessons/${st.lastLessonId}` : `/courses/${c.slug}` };
     }
     if (it.kind === 'path' && depth < 2) {
       const q = await this.db.query.paths2.findFirst({ where: eq(paths2.id, it.refId) }); if (!q) return null;
@@ -336,7 +338,7 @@ export class Paths2Service {
     const otherCourseIds = new Map<string, string[]>(); for (const o of others) otherCourseIds.set(o.title, await this.pathCourseIds(o));
     const insPend = new Map((cs.length ? await this.db.select({ t: pendingInvites.targetId, m: pendingInvites.mobileEnc }).from(pendingInvites).where(and(eq(pendingInvites.kind, 'COURSE_INSTRUCTOR'), inArray(pendingInvites.targetId, cs.map((c) => c.id)))) : []).map((r) => [r.t, dec(r.m)]));
     const cl = [] as any[];
-    for (const c of cs) { const st = c.reviewStatus ?? (c.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); cl.push({ id: c.id, slug: c.slug, title: c.title, kind: c.kind, status: st, statusFa: STATUS_FA[st], lessonCount: (await this.courseLessons(c.id)).length, learners: await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(eq(enrollments.courseId, c.id)).then((r) => r[0]?.n ?? 0), libraryShare: c.libraryShare, version: c.version, instructor: c.instructorId ? await this.name(c.instructorId) : null, instructorPending: insPend.get(c.id) ?? null, usedIn: [...otherCourseIds.entries()].filter(([, ids]) => ids.includes(c.id)).map(([t]) => t) }); }
+    for (const c of cs) { const st = c.reviewStatus ?? (c.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); cl.push({ id: c.id, slug: c.slug, title: c.title, kind: c.kind, status: st, statusFa: STATUS_FA[st], ...lessonCounts(await this.courseLessons(c.id)), learners: await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(eq(enrollments.courseId, c.id)).then((r) => r[0]?.n ?? 0), libraryShare: c.libraryShare, version: c.version, instructor: c.instructorId ? await this.name(c.instructorId) : null, instructorPending: insPend.get(c.id) ?? null, usedIn: [...otherCourseIds.entries()].filter(([, ids]) => ids.includes(c.id)).map(([t]) => t) }); }
     const ev = await this.db.select().from(events).where(and(eq(events.publisherId, pub.id), eq(events.isLive, true))).orderBy(desc(events.startsAt));
     const lives = [] as any[];
     for (const e of ev) { const st = e.reviewStatus ?? (e.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT'); lives.push({ id: e.id, title: e.title, startsAt: e.startsAt, status: st, statusFa: STATUS_FA[st], registered: await this.db.select({ n: sql<number>`count(*)::int` }).from(registrations).where(eq(registrations.eventId, e.id)).then((r) => r[0]?.n ?? 0) }); }
@@ -473,7 +475,7 @@ export class Paths2Service {
       const ls = await this.courseLessons(c.id); lessonIds.push(...ls.map((l) => l.id));
       const learners = await this.db.select({ completedAt: enrollments.completedAt }).from(enrollments).where(eq(enrollments.courseId, c.id));
       const st = c.reviewStatus ?? (c.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT');
-      list.push({ id: c.id, slug: c.slug, title: c.title, status: st, statusFa: STATUS_FA[st], returnNote: c.returnNote, lessonCount: ls.length, learners: learners.length, completed: learners.filter((e) => e.completedAt).length, publisher: c.publisherId ? (await this.pubById(c.publisherId))?.name ?? null : null, missing: ls.filter((l) => (l.type === 'AUDIO' || l.type === 'VIDEO') && !Object.keys((l.content as any) ?? {}).length).length });
+      list.push({ id: c.id, slug: c.slug, title: c.title, status: st, statusFa: STATUS_FA[st], returnNote: c.returnNote, ...lessonCounts(ls), learners: learners.length, completed: learners.filter((e) => e.completedAt).length, publisher: c.publisherId ? (await this.pubById(c.publisherId))?.name ?? null : null, missing: ls.filter((l) => (l.type === 'AUDIO' || l.type === 'VIDEO') && !Object.keys((l.content as any) ?? {}).length).length });
       for (const l of ls) {
         const ps = await this.db.select({ completedAt: lessonProgress.completedAt, positionSec: lessonProgress.positionSec }).from(lessonProgress).where(eq(lessonProgress.lessonId, l.id));
         if (ps.length) analytics.push({ course: c.title, lesson: l.title, type: l.type, durationSec: l.durationSec, started: ps.length, done: ps.filter((p) => p.completedAt).length, avgPos: l.durationSec ? Math.round(ps.reduce((a, p) => a + Math.min(1, (p.positionSec ?? 0) / l.durationSec), 0) / ps.length * 100) : null });

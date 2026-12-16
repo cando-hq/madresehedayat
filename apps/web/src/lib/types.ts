@@ -30,7 +30,7 @@ export interface MyState { enrolledAt: string; completedAt: string | null; archi
 
 export interface CourseCard {
   id: string; slug: string; title: string; subtitle: string | null; kind?: 'COURSE' | 'LECTURE'; level: string | null; instructor: string | null;
-  color: string; icon: string; hasCertificate: boolean; lessonCount?: number; durationSec?: number; me: MyState | null;
+  color: string; icon: string; hasCertificate: boolean; lessonCount?: number; quizCount?: number; durationSec?: number; me: MyState | null;
 }
 
 export interface PathCard {
@@ -64,7 +64,7 @@ export interface Completion { completed: boolean; certificate?: { code: string }
 export type ActorRole = 'IMAM' | 'SHARIK' | 'BAZU' | 'HASTEH' | 'OTHER';
 export type PathSize = 'micro' | 'mid' | 'macro';
 export interface Pub { id: string; name: string; color: string }
-export interface PathItemV2 { kind: 'course' | 'path' | 'live' | 'assess'; id: string; slug?: string; title: string; color?: string; icon?: string; publisher: Pub | null; optional: boolean; percent: number; done: boolean; started: boolean; to: string; lessonCount?: number; durationSec?: number; size?: PathSize; sizeFa?: string; startsAt?: string }
+export interface PathItemV2 { kind: 'course' | 'path' | 'live' | 'assess'; id: string; slug?: string; title: string; color?: string; icon?: string; publisher: Pub | null; optional: boolean; percent: number; done: boolean; started: boolean; to: string; lessonCount?: number; quizCount?: number; durationSec?: number; size?: PathSize; sizeFa?: string; startsAt?: string }
 export interface PathStepV2 { id: string; title: string; rule: string | null; items: PathItemV2[]; done: boolean; percent: number }
 export interface PathV2 {
   id: string; slug: string; title: string; size: PathSize; sizeFa: string; description: string | null; color: string; publisher: Pub | null; audience: ActorRole[]; hasRahyar: boolean; status: string; isMain: boolean; mainFor: ActorRole[];

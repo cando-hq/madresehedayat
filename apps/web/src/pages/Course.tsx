@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { CourseIcon, ErrorBox, LESSON_ICON, Progress, Spinner, useToast } from '../components/ui';
 import { CourseRating, Stars, useFeedbackContext } from '../components/Feedback';
 import { api, ApiError } from '../lib/api';
-import { fa, jDate, LESSON_LABEL, minutes } from '../lib/fa';
+import { fa, jDate, LESSON_LABEL, minutes, lessonsLabel } from '../lib/fa';
 import type { CourseDetail } from '../lib/types';
 
 export default function Course() {
@@ -78,7 +78,7 @@ export default function Course() {
           {c.sponsor && <p className="text-sm text-muted">این دوره با حمایت <b className="font-semibold text-body">{c.sponsor}</b> ساخته شد.</p>}
           {cta}
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[['مدرس', c.instructor ?? '—'], ['زمان کل', minutes(total)], ['درس‌ها', `${fa(all.length)} درس`], ['قبولی آزمون', `٪${fa(c.passScore)}`]].map(([k, v]) => (
+            {[['مدرس', c.instructor ?? '—'], ['زمان کل', minutes(total)], ['درس‌ها', lessonsLabel(all.filter((l) => l.type !== 'QUIZ').length, all.filter((l) => l.type === 'QUIZ').length)], ['قبولی آزمون', `٪${fa(c.passScore)}`]].map(([k, v]) => (
               <div key={k} className="rounded-2xl bg-sunken p-3"><dt className="text-xs text-muted">{k}</dt><dd className="mt-0.5 font-bold text-ink">{v}</dd></div>
             ))}
           </dl>

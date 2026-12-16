@@ -81,11 +81,11 @@ export class LearningService {
   }
 
   private async courseStats(ids: string[]) {
-    const m = new Map<string, { lessonCount: number; durationSec: number }>();
+    const m = new Map<string, { lessonCount: number; quizCount: number; durationSec: number }>();
     if (!ids.length) return m;
-    const rows = await this.db.select({ courseId: modules.courseId, n: sql<number>`count(${lessons.id})::int`, d: sql<number>`coalesce(sum(${lessons.durationSec}),0)::int` })
+    const rows = await this.db.select({ courseId: modules.courseId, n: sql<number>`(count(${lessons.id}) filter (where ${lessons.type} <> 'QUIZ'))::int`, q: sql<number>`(count(${lessons.id}) filter (where ${lessons.type} = 'QUIZ'))::int`, d: sql<number>`coalesce(sum(${lessons.durationSec}),0)::int` })
       .from(lessons).innerJoin(modules, eq(modules.id, lessons.moduleId)).where(inArray(modules.courseId, ids)).groupBy(modules.courseId);
-    for (const r of rows) m.set(r.courseId, { lessonCount: r.n, durationSec: r.d });
+    for (const r of rows) m.set(r.courseId, { lessonCount: r.n, quizCount: r.q, durationSec: r.d });
     return m;
   }
 

@@ -41,6 +41,12 @@ full = j(pub_s.get(f'{B}/admin/courses/{cid}'))
 fin = {l['title']: l['isFinalQuiz'] for l in full['modules'][0]['lessons'] if l['type'] == 'QUIZ'}
 ok(fin == {'آزمون میانه': False, 'آزمون آخر': True}, 'آخرین آزمون خودش آزمون پایانی شد', fin)
 
+# آزمون جزو «تعداد درس» نیست و جدا شمرده می‌شود (۱.۱۳.۳)
+row = next(c for c in j(pub_s.get(f'{B}/v2/pub'))['courses'] if c['id'] == cid)
+ok(row['lessonCount'] == 1 and row['quizCount'] == 2, 'محتوای ما: ۱ درس + ۲ آزمون', row)
+row = next(c for c in j(hq.get(f'{B}/admin/courses')) if c['id'] == cid)
+ok(row['lessonCount'] == 1 and row['quizCount'] == 2, 'فهرست ستاد: ۱ درس + ۲ آزمون', row)
+
 # درس‌گفتار: برچسب روی همان دوره
 lc = j(pub_s.post(f'{B}/v2/pub/courses', json={'title': 'درس‌گفتار آزمون', 'kind': 'LECTURE'}))
 ok(j(pub_s.get(f'{B}/admin/courses/{lc["id"]}')).get('kind') == 'LECTURE', 'درس‌گفتار ساخته شد', lc)

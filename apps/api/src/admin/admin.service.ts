@@ -100,11 +100,13 @@ export class AdminService {
   async listCourses() {
     const rows = await this.db.select({
       c: courses,
-      lessons: sql<number>`(select count(*)::int from ${lessons} l join ${modules} m on m.id = l.module_id where m.course_id = "courses"."id")`,
+      // آزمون جلسه نیست: «تعداد درس» بی آزمون‌ها، و جدا شمردهٔ آزمون‌ها
+      lessons: sql<number>`(select count(*)::int from ${lessons} l join ${modules} m on m.id = l.module_id where m.course_id = "courses"."id" and l.type <> 'QUIZ')`,
+      quizzes: sql<number>`(select count(*)::int from ${lessons} l join ${modules} m on m.id = l.module_id where m.course_id = "courses"."id" and l.type = 'QUIZ')`,
       learners: sql<number>`(select count(*)::int from ${enrollments} e where e.course_id = "courses"."id")`,
       completed: sql<number>`(select count(*)::int from ${enrollments} e where e.course_id = "courses"."id" and e.completed_at is not null)`,
     }).from(courses).orderBy(desc(courses.updatedAt));
-    return rows.map((r) => ({ ...r.c, lessonCount: r.lessons, learnerCount: r.learners, completedCount: r.completed }));
+    return rows.map((r) => ({ ...r.c, lessonCount: r.lessons, quizCount: r.quizzes, learnerCount: r.learners, completedCount: r.completed }));
   }
 
   async getCourse(id: string) {

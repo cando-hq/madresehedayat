@@ -8,7 +8,7 @@ import { CoursePreview } from '../../components/CoursePreview';
 import { applyFormat, RichText } from '../../components/RichText';
 import { api, ApiError, uploadFile } from '../../lib/api';
 import { useTools } from '../Tools';
-import { fa, jDate, LESSON_LABEL, minutes, STATUS_LABEL, toEn } from '../../lib/fa';
+import { fa, jDate, LESSON_LABEL, minutes, STATUS_LABEL, toEn, lessonsLabel } from '../../lib/fa';
 import type { LessonType } from '../../lib/types';
 import type { AdminCourse } from './Courses';
 
@@ -136,7 +136,7 @@ export default function CourseEditor() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 gap-5">
-          <Cover c={c} lessons={flat.length} totalSec={totalSec} save={(b) => patch.mutate(b)} />
+          <Cover c={c} lessons={flat.filter((l) => l.type !== 'QUIZ').length} quizzes={flat.filter((l) => l.type === 'QUIZ').length} totalSec={totalSec} save={(b) => patch.mutate(b)} />
 
           {problems.length > 0 && (
             <div className="rounded-2xl bg-flame-soft p-4 text-sm text-flame-ink" role="alert"><b className="flex items-center gap-2"><CircleAlert className="size-4" />{creator ? 'هنوز نمی‌شود فرستاد. این‌ها مانده:' : 'پیش از انتشار این‌ها را درست کنید:'}</b>
@@ -210,7 +210,7 @@ function TypeTile({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
 }
 
 /** سرِ دوره: جلد در قاب طاق، اسم و یک جملهٔ معرفی که همین‌جا عوض می‌شوند */
-function Cover({ c, lessons, totalSec, save }: { c: FullCourse; lessons: number; totalSec: number; save: (b: Record<string, unknown>) => void }) {
+function Cover({ c, lessons, quizzes, totalSec, save }: { c: FullCourse; lessons: number; quizzes: number; totalSec: number; save: (b: Record<string, unknown>) => void }) {
   const [title, setTitle] = useState(c.title);
   const [sub, setSub] = useState(c.subtitle ?? '');
   const typing = useRef(false);
@@ -232,7 +232,7 @@ function Cover({ c, lessons, totalSec, save }: { c: FullCourse; lessons: number;
         <input className="-ms-2 rounded-xl border border-transparent bg-transparent px-2 text-[clamp(20px,2.4vw,26px)] font-extrabold text-ink hover:border-line focus:border-leaf-ink" aria-label="اسم دوره" value={title} maxLength={120}
           onFocus={() => { typing.current = true; }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           onChange={(e) => setTitle(e.target.value)} onBlur={() => { typing.current = false; const t = title.trim(); if (t.length >= 3 && t !== c.title) save({ title: t }); else setTitle(c.title); }} />
-        <span className="text-sm text-muted">{fa(lessons)} درس{totalSec ? ` · ${minutes(totalSec)}` : ''}{c.instructor ? ` · ${c.instructor}` : ''}</span>
+        <span className="text-sm text-muted">{lessonsLabel(lessons, quizzes)}{totalSec ? ` · ${minutes(totalSec)}` : ''}{c.instructor ? ` · ${c.instructor}` : ''}</span>
         <input className="input h-11 bg-bg text-sm" placeholder="در یک جمله: این دوره به کنشگر چه می‌دهد؟" aria-label="معرفی کوتاه دوره" value={sub} maxLength={200}
           onFocus={() => { typing.current = true; }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           onChange={(e) => setSub(e.target.value)} onBlur={() => { typing.current = false; flushSub(); }} />

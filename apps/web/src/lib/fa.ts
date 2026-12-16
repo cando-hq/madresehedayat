@@ -6,6 +6,12 @@ const jf = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('
 export const jDate = (v: string | Date) => jf(new Date(v), { day: 'numeric', month: 'long', year: 'numeric' });
 export const jShort = (v: string | Date) => jf(new Date(v), { day: 'numeric', month: 'short' });
 
+/** «۵ درس + آزمون»: آزمون جلسه حساب نمی‌شود ولی دیده می‌شود که دوره آزمون دارد */
+export function lessonsLabel(n: number, quizzes = 0) {
+  const q = quizzes ? ` + ${quizzes === 1 ? 'آزمون' : `${fa(quizzes)} آزمون`}` : '';
+  return `${fa(n)} درس${q}`;
+}
+
 export function minutes(sec: number) {
   // زیر یک ساعت ثانیه هم گفته می‌شود (۱ دقیقه و ۳۰ ثانیه)؛ بالاتر به دقیقه گرد می‌شود
   if (sec < 3600 && sec % 60) {

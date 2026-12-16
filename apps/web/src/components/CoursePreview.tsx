@@ -4,7 +4,7 @@
  */
 import { CheckCircle2, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { fa, LESSON_LABEL, minutes } from '../lib/fa';
+import { fa, LESSON_LABEL, minutes, lessonsLabel } from '../lib/fa';
 import { RichText } from './RichText';
 import { LESSON_ICON } from './ui';
 
@@ -45,7 +45,7 @@ export function CoursePreview({ course, startId, onClose }: { course: PCourse; s
                 <span className="arch grid h-20 w-16 shrink-0 place-items-end justify-center rounded-t-full rounded-b-xl bg-dome-soft pb-3 text-dome-ink" aria-hidden="true"><CheckCircle2 className="size-6" /></span>
                 <div className="grid min-w-0 flex-1 gap-1">
                   <b className="text-lg leading-7 text-ink">{course.title}</b>
-                  <span className="text-xs text-muted">{fa(flat.length)} درس{totalMin ? ` · ${fa(totalMin)} دقیقه` : ''}</span>
+                  <span className="text-xs text-muted">{lessonsLabel(flat.filter((l: any) => l.type !== 'QUIZ').length, flat.filter((l: any) => l.type === 'QUIZ').length)}{totalMin ? ` · ${fa(totalMin)} دقیقه` : ''}</span>
                   <div className="h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-leaf transition-[width]" style={{ width: `${flat.length ? Math.round((done.length / flat.length) * 100) : 0}%` }} /></div>
                   <span className="text-xs text-muted">{fa(done.length)} از {fa(flat.length)} درس</span>
                 </div>

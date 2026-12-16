@@ -14,7 +14,7 @@ import { ROLE_FA } from '../components/Path2';
 import { Dialog, Empty, ErrorBox, InlineSpinner, Spinner, useToast } from '../components/ui';
 import { api, errorText } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fa, jDate, jShort } from '../lib/fa';
+import { fa, jDate, jShort, lessonsLabel } from '../lib/fa';
 import type { ActorRole, PathSize } from '../lib/types';
 
 const NAV = [
@@ -48,7 +48,7 @@ export function PubShell() {
 interface PubData {
   publisher: { id: string; name: string; color: string; status: string };
   paths: { id: string; slug: string; title: string; size: PathSize; sizeFa: string; status: string; statusFa: string; returnNote: string | null; enrolled: number; steps: number; hasRahyar: boolean; rahyar: { name: string } | null; submittedAt: string | null }[];
-  courses: { id: string; slug: string; title: string; kind?: string; status: string; statusFa: string; lessonCount: number; learners: number; libraryShare: string; version: number; usedIn: string[]; instructor?: string | null; instructorPending?: string | null }[];
+  courses: { id: string; slug: string; title: string; kind?: string; status: string; statusFa: string; lessonCount: number; quizCount?: number; learners: number; libraryShare: string; version: number; usedIn: string[]; instructor?: string | null; instructorPending?: string | null }[];
   lives: { id: string; title: string; startsAt: string; status: string; statusFa: string; registered: number }[];
   stats: { enrolled: number; growth: number; inReview: number };
 }
@@ -85,7 +85,7 @@ export function PubHome() {
       )}
       {!!d.courses.length && (
         <section className="grid gap-3"><h2 className="text-lg font-extrabold">دوره‌ها</h2>
-          <div className="card divide-y divide-line">{d.courses.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 px-4 py-3 sm:gap-3"><span className="min-w-0 basis-full sm:flex-1 sm:basis-0"><b className="block text-ink">{c.kind === 'LECTURE' && <span className="chip me-1.5 align-middle text-xs">درس‌گفتار</span>}{c.title}</b><span className="text-sm text-muted">{fa(c.lessonCount)} درس، {fa(c.learners)} کنشگر، نسخهٔ {fa(c.version)}{c.instructor ? `، استاد: ${c.instructor}` : c.instructorPending ? `، استاد: ${c.instructorPending} (منتظر اولین ورود)` : ''}{c.usedIn.length ? `، در مسیر دیگران: ${c.usedIn.join('، ')}` : ''}</span></span><button className="btn btn-ghost btn-sm" onClick={async () => { const m = await ask({ title: c.instructor ? 'تغییر استاد دوره' : 'سپردن دوره به استاد', body: 'استاد با همین شماره وارد می‌شود و فقط همین دوره را در «استودیو» می‌بیند و بارگذاری می‌کند. اگر هنوز حساب ندارد، با اولین ورود دوره به او می‌رسد.', input: true, required: true, label: 'شمارهٔ موبایل استاد', placeholder: '0912…', ok: 'بسپار' }); if (m) assign.mutate({ id: c.id, mobile: m }); }}>{c.instructor ? 'تغییر استاد' : 'سپردن به استاد'}</button><span className={`chip ${STATUS_CHIP[c.status]}`}>{c.statusFa}</span><Link to={`/pub/courses/${c.id}`} className="btn btn-secondary btn-sm">ویرایش</Link>{(c.status === 'DRAFT' || c.status === 'RETURNED') && <button className="btn btn-primary btn-sm" onClick={() => submitCourse.mutate(c.id)}>بفرست برای بازبینی</button>}</div>)}</div></section>
+          <div className="card divide-y divide-line">{d.courses.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 px-4 py-3 sm:gap-3"><span className="min-w-0 basis-full sm:flex-1 sm:basis-0"><b className="block text-ink">{c.kind === 'LECTURE' && <span className="chip me-1.5 align-middle text-xs">درس‌گفتار</span>}{c.title}</b><span className="text-sm text-muted">{lessonsLabel(c.lessonCount, c.quizCount)}، {fa(c.learners)} کنشگر، نسخهٔ {fa(c.version)}{c.instructor ? `، استاد: ${c.instructor}` : c.instructorPending ? `، استاد: ${c.instructorPending} (منتظر اولین ورود)` : ''}{c.usedIn.length ? `، در مسیر دیگران: ${c.usedIn.join('، ')}` : ''}</span></span><button className="btn btn-ghost btn-sm" onClick={async () => { const m = await ask({ title: c.instructor ? 'تغییر استاد دوره' : 'سپردن دوره به استاد', body: 'استاد با همین شماره وارد می‌شود و فقط همین دوره را در «استودیو» می‌بیند و بارگذاری می‌کند. اگر هنوز حساب ندارد، با اولین ورود دوره به او می‌رسد.', input: true, required: true, label: 'شمارهٔ موبایل استاد', placeholder: '0912…', ok: 'بسپار' }); if (m) assign.mutate({ id: c.id, mobile: m }); }}>{c.instructor ? 'تغییر استاد' : 'سپردن به استاد'}</button><span className={`chip ${STATUS_CHIP[c.status]}`}>{c.statusFa}</span><Link to={`/pub/courses/${c.id}`} className="btn btn-secondary btn-sm">ویرایش</Link>{(c.status === 'DRAFT' || c.status === 'RETURNED') && <button className="btn btn-primary btn-sm" onClick={() => submitCourse.mutate(c.id)}>بفرست برای بازبینی</button>}</div>)}</div></section>
       )}
       {!!d.lives.length && (
         <section className="grid gap-3"><h2 className="text-lg font-extrabold">پخش‌های زنده</h2>

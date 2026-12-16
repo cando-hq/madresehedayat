@@ -7,7 +7,7 @@ import { Check, ChevronLeft, Compass, Lock, Radio, Route, Users } from 'lucide-r
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api } from '../lib/api';
-import { fa, minutes } from '../lib/fa';
+import { fa, minutes, lessonsLabel } from '../lib/fa';
 import type { ActorRole, Learning, PathItemV2, PathStepV2, PathV2 } from '../lib/types';
 import { CourseIcon } from './ui';
 
@@ -70,7 +70,7 @@ export function PathCard({ p, i = 0, big = false }: { p: PathV2; i?: number; big
 
 function ItemRow({ it, locked }: { it: PathItemV2; locked: boolean }) {
   const icon = it.kind === 'live' ? <Radio className="size-5" /> : it.kind === 'path' ? <Route className="size-5" /> : it.kind === 'assess' ? <Compass className="size-5" /> : <CourseIcon name={it.icon ?? 'book-open'} className="size-5" />;
-  const meta = it.kind === 'course' ? [it.lessonCount ? `${fa(it.lessonCount)} درس` : '', it.durationSec ? minutes(it.durationSec) : ''].filter(Boolean).join('، ')
+  const meta = it.kind === 'course' ? [it.lessonCount ? lessonsLabel(it.lessonCount, it.quizCount) : '', it.durationSec ? minutes(it.durationSec) : ''].filter(Boolean).join('، ')
     : it.kind === 'path' ? it.sizeFa : it.kind === 'live' ? 'پخش زنده' : 'با راهیار، حضوری';
   const Inner = (
     <>

@@ -2,7 +2,7 @@
 import { Award, Check, ChevronLeft, Clock, Layers, Lock, Play, Route } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { fa, minutes } from '../lib/fa';
+import { fa, minutes, lessonsLabel } from '../lib/fa';
 import type { CourseCard as C, PathCard } from '../lib/types';
 import { CourseIcon } from './ui';
 
@@ -141,7 +141,7 @@ function Station({ c, n, state, i }: { c: C; n: number; state: StationState; i: 
           <b className="text-[17px] font-extrabold leading-snug text-ink">{c.title}</b>
           {c.subtitle && <span className="line-clamp-1 text-sm text-muted">{c.subtitle}</span>}
           <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
-            {c.lessonCount != null && <span className="flex items-center gap-1"><Layers className="size-3.5" />{fa(c.lessonCount)} درس</span>}
+            {c.lessonCount != null && <span className="flex items-center gap-1"><Layers className="size-3.5" />{lessonsLabel(c.lessonCount, c.quizCount)}</span>}
             {!!c.durationSec && <span className="flex items-center gap-1"><Clock className="size-3.5" />{minutes(c.durationSec)}</span>}
           </span>
           {state === 'current' && c.me && (

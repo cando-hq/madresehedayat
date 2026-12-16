@@ -53,6 +53,14 @@ async def main():
         await page.click('button:has-text("ذخیره")')
         await page.wait_for_timeout(1500)
         ok(psql(f"select duration_sec from lessons where id='{l['id']}'").strip() == '90', 'مدت ۹۰ ثانیه ذخیره شد')
+
+        print('۴. «بفرست برای بازبینی» در فهرست، برای درس‌گفتار ناقص')
+        await page.goto(f'{BASE}/pub'); await page.wait_for_selector('text=درس‌گفتار موبایلی')
+        row = page.locator('div.flex', has=page.locator('b:has-text("درس‌گفتار موبایلی")')).last
+        await row.locator('button:has-text("بفرست برای بازبینی")').click()
+        await page.wait_for_selector('text=هنوز نمی‌شود فرستاد')
+        await page.wait_for_url(f'**/pub/courses/{cid}')
+        ok(True, 'پیام کمبود آمد و ویرایشگر همان دوره باز شد')
         ok(not errs, 'خطای صفحه نبود', errs)
         await b.close()
     psql(f"delete from courses where id='{cid}'"); psql(f"delete from publisher_admins where publisher_id='{p['id']}'"); psql(f"delete from publishers where id='{p['id']}'")

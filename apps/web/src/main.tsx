@@ -295,6 +295,19 @@ const router = (import.meta.env.VITE_DEMO ? createHashRouter : createBrowserRout
 ]);
 
 
+/** گوشی یا پنجرهٔ پیام‌رسان که صفحهٔ کهنه را نگه داشته: اگر نسخهٔ سرور با نسخهٔ همین صفحه فرق کرد، یک بار تازه‌اش کن */
+declare const __APP_VERSION__: string;
+if (!import.meta.env.VITE_DEMO && !import.meta.env.DEV) {
+  const check = () => fetch('/api/health', { cache: 'no-store' }).then((r) => r.json()).then((h: { version?: string }) => {
+    if (!h.version || h.version === __APP_VERSION__) return;
+    const k = `reloaded-for-${h.version}`;
+    if (sessionStorage.getItem(k)) return; // یک بار؛ اگر سرور هنوز وب کهنه می‌دهد، حلقه نشود
+    sessionStorage.setItem(k, '1'); location.reload();
+  }).catch(() => {});
+  check();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>

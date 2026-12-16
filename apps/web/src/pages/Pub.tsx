@@ -61,7 +61,7 @@ export function PubHome() {
   const [newCourse, setNewCourse] = useState<string | null>(null);
   const [newKind, setNewKind] = useState<'COURSE' | 'LECTURE'>('COURSE');
   const create = useMutation({ mutationFn: (title: string) => api<{ id: string }>('/v2/pub/courses', { body: { title, kind: newKind } }), onSuccess: (c) => { qc.invalidateQueries({ queryKey: ['v2', 'pub'] }); nav(`/pub/courses/${c.id}`); } });
-  const submitCourse = useMutation({ mutationFn: (id: string) => api(`/v2/pub/courses/${id}/submit`, { method: 'POST', body: {} }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['v2', 'pub'] }); toast('رفت برای بازبینی؛ ستاد تا دو روز کاری پاسخ می‌دهد'); } });
+  const submitCourse = useMutation({ mutationFn: (id: string) => api(`/v2/pub/courses/${id}/submit`, { method: 'POST', body: {} }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['v2', 'pub'] }); toast('رفت برای بازبینی؛ ستاد تا دو روز کاری پاسخ می‌دهد'); }, onError: (e, id) => { toast(`هنوز نمی‌شود فرستاد: ${errorText(e)}`, 'err'); nav(`/pub/courses/${id}`); } });
   const assign = useMutation({ mutationFn: ({ id, mobile }: { id: string; mobile: string }) => api<{ pending?: boolean }>(`/v2/pub/courses/${id}/instructor`, { body: { mobile } }), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['v2', 'pub'] }); toast(r?.pending ? 'این شماره هنوز در مدرسه حساب ندارد. همین که با آن وارد شود، دوره در استودیوی او است.' : 'دوره به استودیوی استاد سپرده شد'); }, onError: (e) => toast(errorText(e)) });
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;

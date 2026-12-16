@@ -86,6 +86,11 @@ export function gradeQuiz(content: QuizContent, answers: Record<string, string[]
   return { score, results };
 }
 
+/** تا قبولی، پاسخ درست و توضیح پرسش‌های غلط پنهان است؛ وگرنه کنشگر همان را دوباره می‌زند و قبول می‌شود */
+export function hideAnswersUnlessPassed<T extends { ok: boolean; correct: string[]; explain: string }>(results: T[], passed: boolean): T[] {
+  return passed ? results : results.map((r) => (r.ok ? r : { ...r, correct: [], explain: '' }));
+}
+
 /** وضعیت مهارت‌های یک دوره برای یک نفر: مهارت وقتی «بلد» است که همهٔ درس‌های وصل‌شده به آن تمام شده باشد */
 export function skillStates(skills: { id: string; title: string }[] | null | undefined, lessonRows: { id: string; skillIds: string[] }[], done: Set<string>) {
   return (skills ?? []).map((sk) => {

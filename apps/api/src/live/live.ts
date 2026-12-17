@@ -92,7 +92,7 @@ export class BbbClient {
       // اسلاید آغازین با نشان مدرسه به‌جای اسلاید پیش‌فرض BigBlueButton (ساخته از tools/bbb/slide.html)
       preUploadedPresentation: `${site}/bbb/slide.jpg`, preUploadedPresentationName: 'مدرسهٔ هدایت',
       ...(mode ? MODE_CREATE[mode] : {}),
-      // کلاس‌های دوره (۱.۱۳.۶): ضبط از لحظهٔ شروع، و تصویر شرکت‌کننده‌ها فقط برای میزبان، تا کلاس ۱۰۰ تا ۲۰۰ نفره سرور را زیر بار نبرد
+      // کلاس‌های دوره (۱.۱۴.۱): ضبط از لحظهٔ شروع، و تصویر شرکت‌کننده‌ها فقط برای میزبان، تا کلاس ۱۰۰ تا ۲۰۰ نفره سرور را زیر بار نبرد
       ...(e.isLive && e.audienceCourseOnly ? { webcamsOnlyForModerator: true, ...(e.record ? { autoStartRecording: true } : {}) } : {}),
       ...(mode ? { moderatorOnlyMessage: HOST_TIPS[mode] } : {}),
       'meta_madrese-event': e.id,

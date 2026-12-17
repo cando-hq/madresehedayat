@@ -18,6 +18,8 @@ trim_log() { [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -gt 2000 ] && tail -100
 exec 9>"$STATE/lock"
 flock -n 9 || exit 0
 date '+%F %T' > "$STATE/last-check"
+# گزارش فقط‌خواندنی سرور برای ستاد (هسته، حافظه، دیسک، وضعیت کلاس)؛ هر ۵ دقیقه یک بار
+if [ -x ./deploy/host-report.sh ] && [ -z "$(find "$STATE/hostinfo/host.json" -mmin -5 2>/dev/null)" ]; then timeout 60 ./deploy/host-report.sh 2>>"$LOG" || log "گزارش سرور ساخته نشد"; fi
 
 env_get() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 PORT="$(env_get API_PORT)"; HEALTH="http://127.0.0.1:${PORT:-3000}/api/health"

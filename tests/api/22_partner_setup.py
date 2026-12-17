@@ -14,9 +14,9 @@ SK = 'qabas-setup-test'
 wipe_users("last_name='راه‌انداز'")
 psql(f"delete from events where course_id in (select id from courses where slug='{SK}')"); psql(f"delete from courses where slug='{SK}'"); psql("delete from publishers where name='قبس آزمون'")
 S = lambda **kw: requests.post(f'{B}/partner/setup', headers=H, json={'key': SK, 'publisher': 'قبس آزمون', **kw})
-T = {'mobile': '09128800091', 'firstName': 'استاد', 'lastName': 'راه‌انداز', 'role': 'TEACHER'}
-D = {'mobile': '09128800092', 'firstName': 'دبیر', 'lastName': 'راه‌انداز', 'role': 'DABIR'}
-L = {'mobile': '09128800093', 'firstName': 'شرکت‌کننده', 'lastName': 'راه‌انداز'}
+T = {'mobile': '09128800191', 'firstName': 'استاد', 'lastName': 'راه‌انداز', 'role': 'TEACHER'}
+D = {'mobile': '09128800192', 'firstName': 'دبیر', 'lastName': 'راه‌انداز', 'role': 'DABIR'}
+L = {'mobile': '09128800193', 'firstName': 'شرکت‌کننده', 'lastName': 'راه‌انداز'}
 wb = {'format': 1, 'master': 'MASTER', 'locks': {'2': 'X'}, 'seasons': [{'n': 1, 'name': 'یک', 'from': 1, 'to': 6}],
       'sessions': [{'n': i + 1, 'title': f'عنوان {i + 1}', 'season': 1, 'pad': 'ب' * 30000} for i in range(6)]}
 teh = datetime.now(timezone.utc) + timedelta(hours=3.5) - timedelta(days=7)
@@ -55,4 +55,8 @@ print('۴. بار دوم')
 r = S(title='دورهٔ راه‌اندازی (تازه)', lives={**lives, 'pastOk': True})
 ok(r.ok and r.json()['lives'] == 0 and psql(f"select count(*) from events where course_id='{cid}'") == '6', 'جلسهٔ تکراری ساخته نشد', r.text[:300])
 ok(psql(f"select title from courses where id='{cid}'") == 'دورهٔ راه‌اندازی (تازه)', 'نام دوره به‌روز شد')
+print('۵. گزارش سرور')
+ok(requests.post(f'{B}/partner/host', json={}).status_code == 401, 'گزارش سرور بی کلید پذیرفته نیست')
+h = requests.post(f'{B}/partner/host', headers=H, json={}).json()
+ok('bbb' in h and 'host' in h and 'load' in h, 'گزارش سرور: کلاس و سرور', h)
 done()

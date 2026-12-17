@@ -22,8 +22,7 @@ import { Db, InjectDb } from '../db/db.module';
 import { courses, enrollments, events, lessonProgress, lessons, liveRecordings, modules, publisherAdmins, publishers, roleGrants, users } from '../db/schema';
 import { LearningService } from '../learning/learning.service';
 import { workbookForLearner, WorkbookContent } from '../learning/lesson-content';
-import { BbbClient, bbbEnabled, LiveService } from '../live/live';
-import { readFileSync, statSync } from 'node:fs';
+import { bbbEnabled, LiveService } from '../live/live';
 import { LivesService } from '../live/lives';
 
 const err = (code: string, message: string) => ({ code, message });
@@ -80,14 +79,7 @@ type Ev = typeof events.$inferSelect;
 @Injectable()
 export class PartnerService {
   constructor(@InjectDb() private readonly db: Db, private readonly auth: AuthService, private readonly learning: LearningService,
-    private readonly lives: LivesService, private readonly live: LiveService, private readonly bbb: BbbClient) {}
-
-  /** گزارش فقط‌خواندنی سرور (deploy/host-report.sh) و بار کلاس‌ها، برای ستاد شریک */
-  async host() {
-    let host: unknown = null, age: number | null = null;
-    try { const f = '/app/hostinfo/host.json'; host = JSON.parse(readFileSync(f, 'utf8')); age = Math.round((Date.now() - statSync(f).mtimeMs) / 60000); } catch { /* هنوز ساخته نشده */ }
-    return { host, ageMin: age, bbb: await this.bbb.check(), load: await this.bbb.load() };
-  }
+    private readonly lives: LivesService, private readonly live: LiveService) {}
 
   /** کلید شریک را می‌سنجد و نامش را برمی‌گرداند */
   /** کلید مشترک (x-partner-key) یا امضای Ed25519 (x-partner، x-partner-ts، x-partner-sig) روی «زمان، مسیر بعد از /partner/، بدنه» */
@@ -370,10 +362,6 @@ export class PartnerController {
   /** راه‌اندازی یک‌جای دوره (بی کاربر؛ شریک به‌جای ستاد) */
   @Public() @Post('setup') @HttpCode(200)
   setup(@Req() q: any, @Body() d: SetupDto) { return this.s.setup(this.s.partnerOf(q), d); }
-
-  /** گزارش سرور و کلاس‌ها (بی کاربر) */
-  @Public() @Post('host') @HttpCode(200)
-  async hostInfo(@Req() q: any) { this.s.partnerOf(q); return this.s.host(); }
 
   @Public() @Post('me') @HttpCode(200)
   async me(@Req() k: any, @Body() d: AsUserDto) { const u = await this.who(k, d); return { userId: u.id, roles: u.roles }; }

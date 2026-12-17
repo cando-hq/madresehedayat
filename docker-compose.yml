@@ -83,9 +83,6 @@ services:
     # فقط روی خود سرور (127.0.0.1)؛ برای nginx خود سرور. از بیرون دیده نمی‌شود
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
-    # گزارش فقط‌خواندنی سرور (deploy/host-report.sh) برای /api/partner/host
-    volumes:
-      - ./.auto-update/hostinfo:/app/hostinfo:ro
 
   # پشتیبان روزانهٔ پایگاه داده روی همان سرور (۷ روز آخر). برای خاموش کردن: BACKUP_KEEP_DAYS=0
   backup:

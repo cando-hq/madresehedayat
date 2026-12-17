@@ -92,8 +92,6 @@ export class BbbClient {
       // اسلاید آغازین با نشان مدرسه به‌جای اسلاید پیش‌فرض BigBlueButton (ساخته از tools/bbb/slide.html)
       preUploadedPresentation: `${site}/bbb/slide.jpg`, preUploadedPresentationName: 'مدرسهٔ هدایت',
       ...(mode ? MODE_CREATE[mode] : {}),
-      // کلاس‌های دوره (۱.۱۴.۱): ضبط از لحظهٔ شروع، و تصویر شرکت‌کننده‌ها فقط برای میزبان، تا کلاس ۱۰۰ تا ۲۰۰ نفره سرور را زیر بار نبرد
-      ...(e.isLive && e.audienceCourseOnly ? { webcamsOnlyForModerator: true, ...(e.record ? { autoStartRecording: true } : {}) } : {}),
       ...(mode ? { moderatorOnlyMessage: HOST_TIPS[mode] } : {}),
       'meta_madrese-event': e.id,
     });
@@ -130,16 +128,6 @@ export class BbbClient {
   }
 
   deleteRecording(recordId: string) { return this.call('deleteRecordings', { recordID: recordId }); }
-
-  /** بار کنونی کلاس‌ها: شمار جلسه‌های باز و آدم‌ها (برای گزارش ستاد و همراه) */
-  async load() {
-    if (!bbbEnabled()) return null;
-    try {
-      const xml = await fetch(this.url('getMeetings', {}), { signal: AbortSignal.timeout(10_000) }).then((r) => r.text());
-      const nums = (tag: string) => [...xml.matchAll(new RegExp(`<${tag}>(\\d+)</${tag}>`, 'g'))].map((m) => +m[1]);
-      return { meetings: (xml.match(/<meeting>/g) ?? []).length, participants: nums('participantCount').reduce((a, b) => a + b, 0), video: nums('videoCount').reduce((a, b) => a + b, 0) };
-    } catch { return null; }
-  }
 
   /** آزمون سرور کلاس برای ستاد: نشانی درست است، سرور جواب می‌دهد، رمز مشترک (checksum) پذیرفته می‌شود؟ */
   async check() {

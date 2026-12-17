@@ -52,7 +52,7 @@ export default function CourseEditor() {
     onError: (e) => { const a = e as ApiError; if (a.data?.problems) setProblems(a.data.problems); toast(a.message, 'err'); },
   });
   const del = useMutation({
-    mutationFn: () => api(`/admin/courses/${id}`, { method: 'DELETE' }),
+    mutationFn: () => api(base === '/pub' ? `/v2/pub/courses/${id}` : `/admin/courses/${id}`, { method: 'DELETE' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-courses'] }); toast('دوره حذف شد'); nav(base); },
     onError: (e) => toast((e as Error).message, 'err'),
   });
@@ -183,7 +183,7 @@ export default function CourseEditor() {
           <MetaForm c={c} save={(b) => patch.mutate(b)} saving={patch.isPending} />
           <SkillsEditor c={c} save={(skills) => patch.mutate({ skills })} saving={patch.isPending} />
           <Dependencies c={c} inval={inval} />
-          {!creator && <button className="btn btn-ghost btn-sm w-fit text-rose" onClick={async () => { if (await ask({ title: 'این دوره حذف شود؟', body: 'درس‌هایش هم پاک می‌شوند. دوره‌ای که یادگیرنده دارد پاک نمی‌شود؛ بایگانی‌اش کن.', ok: 'حذف کن', danger: true })) del.mutate(); }}><Trash2 className="size-4" />حذف دوره</button>}
+          {(!creator || base === '/pub') && <button className="btn btn-ghost btn-sm w-fit text-rose" onClick={async () => { if (await ask({ title: 'این دوره حذف شود؟', body: creator ? 'دوره با همهٔ درس‌هایش برای همیشه پاک می‌شود. دوره‌ای که کنشگر دارد یا در مسیری آمده پاک نمی‌شود.' : 'درس‌هایش هم پاک می‌شوند. دوره‌ای که یادگیرنده دارد پاک نمی‌شود؛ بایگانی‌اش کن.', ok: 'حذف کن', danger: true })) del.mutate(); }}><Trash2 className="size-4" />حذف دوره</button>}
         </div>}
       </Drawer>
 

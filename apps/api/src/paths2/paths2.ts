@@ -6,7 +6,7 @@
  * همان پاسخ‌هایی که نسخهٔ نمایشی (apps/web/src/demo/paths2.ts) می‌دهد.
  */
 import { userIdByMobile } from '../auth/mobiles';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AdminService } from '../admin/admin.service';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsOptional, IsString, Length } from 'class-validator';
 import { and, asc, between, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
@@ -391,6 +391,15 @@ export class Paths2Service {
     return c;
   }
   async patchCourse(u: AuthUser, id: string, d: CoursePatchDto) { const pub = await this.needPub(u); const c = await this.db.query.courses.findFirst({ where: eq(courses.id, id) }); if (!c || c.publisherId !== pub.id) throw new ForbiddenException(err('forbidden', 'این دوره مال تو نیست')); if (d.libraryShare) await this.db.update(courses).set({ libraryShare: d.libraryShare }).where(eq(courses.id, id)); return { ok: true }; }
+  /** برگزارکننده دورهٔ خودش را پاک می‌کند؛ نه اگر کنشگر دارد، نه اگر در مسیری آمده */
+  async deleteCourse(u: AuthUser, id: string) {
+    const pub = await this.needPub(u); const c = await this.db.query.courses.findFirst({ where: eq(courses.id, id) }); if (!c || c.publisherId !== pub.id) throw new ForbiddenException(err('forbidden', 'این دوره مال تو نیست'));
+    const [en] = await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(eq(enrollments.courseId, id));
+    if (en.n) throw new BadRequestException(err('has_learners', `${en.n.toLocaleString('fa-IR')} کنشگر در این دوره ثبت‌نام کرده‌اند و پاک نمی‌شود؛ اگر لازم است به ستاد بگو`));
+    const inPaths = [] as string[]; for (const p of await this.db.select().from(paths2)) if ((await this.pathCourseIds(p)).includes(id)) inPaths.push(p.title);
+    if (inPaths.length) throw new BadRequestException(err('in_path', `این دوره در مسیر ${inPaths.map((t) => `«${t}»`).join('، ')} آمده؛ اول از مسیر بردارش`));
+    return this.admin.deleteCourse(u.id, id);
+  }
   async submitCourse(u: AuthUser, id: string) {
     const pub = await this.needPub(u); const c = await this.db.query.courses.findFirst({ where: eq(courses.id, id) }); if (!c || c.publisherId !== pub.id) throw new ForbiddenException(err('forbidden', 'این دوره مال تو نیست'));
     await this.readyOrThrow(c.id);
@@ -584,6 +593,7 @@ export class Paths2Controller {
   @Post('pub/paths/:id/submit') @HttpCode(200) submitPath(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submitPath(u, id); }
   @Post('pub/paths/:id/withdraw') @HttpCode(200) withdraw(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.withdrawPath(u, id); }
   @Post('pub/courses') createCourse(@CurrentUser() u: AuthUser, @Body() d: CourseDto) { return this.s.createCourse(u, d); }
+  @Delete('pub/courses/:id') deleteCourse(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.deleteCourse(u, id); }
   @Patch('pub/courses/:id') patchCourse(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: CoursePatchDto) { return this.s.patchCourse(u, id, d); }
   @Post('pub/courses/:id/submit') @HttpCode(200) submitCourse(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submitCourse(u, id); }
   @Get('pub/rahyars') rahyars(@CurrentUser() u: AuthUser) { return this.s.rahyars(u); }
